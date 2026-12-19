@@ -1,0 +1,28 @@
+title = "G1 Concordance Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "gemini-api-key"
+description = "Google Gemini / AI Studio API Key"
+regex = '''AIza[0-9A-Za-z\-_]{35}'''
+tags = ["key", "google", "gemini"]
+
+[[rules]]
+id = "postgres-url-with-password"
+description = "PostgreSQL connection URI containing an embedded password"
+regex = '''postgres(?:ql)?://[^:\s/]+:[^@\s$<{]+@[^\s]+'''
+tags = ["database", "postgres", "credential"]
+
+[allowlist]
+description = "Allow explicit placeholder tokens in example configs and unit test fixtures"
+paths = [
+  '''^\.env\.example$''',
+  '''^examples/.*\.example\.(yaml|yml|json|csv)$''',
+  '''^tests/unit/test_sanitization\.py$''',
+]
+regexes = [
+  '''REPLACE_WITH_.*''',
+  '''EXAMPLE_PLACEHOLDER_.*''',
+]

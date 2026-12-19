@@ -1,0 +1,21 @@
+{
+  "tables_ingested": 50000,
+  "columns_ingested": 2000000,
+  "boilerplate_columns": 150000,
+  "business_columns": 1850000,
+  "entity_candidate_pairs": 0,
+  "entity_concepts": 0,
+  "attribute_candidate_pairs": 3700000,
+  "attribute_concepts": 370000,
+  "conflicts_detected": 10000,
+  "ingest_seconds": 17.602,
+  "normalize_seconds": 0.666,
+  "match_cluster_seconds": 1.749,
+  "conflict_seconds": 0.371,
+  "total_seconds": 2.787,
+  "end_to_end_seconds": 20.389,
+  "mode": "No-AI (Deterministic)",
+  "target_tables": 50000,
+  "target_columns": 2000000,
+  "columns_per_second": 98092.1
+}

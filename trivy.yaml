@@ -1,0 +1,11 @@
+severity:
+  - HIGH
+  - CRITICAL
+exit-code: 1
+ignore-unfixed: true
+scan:
+  skip-dirs:
+    - .venv
+    - .git
+    - dist
+    - build

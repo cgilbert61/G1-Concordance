@@ -1,0 +1,20 @@
+rules:
+  - id: g1c-no-hardcoded-secrets
+    patterns:
+      - pattern-either:
+          - pattern: |
+              $KEY = "AIza..."
+          - pattern: |
+              os.environ["GEMINI_API_KEY"] = "..."
+    message: "Hardcoded API keys are forbidden in G1 Concordance."
+    languages: [python]
+    severity: ERROR
+
+  - id: g1c-no-trial-write-in-extractor
+    pattern-regex: "(?i)\\b(INSERT\\s+INTO|UPDATE\\s+\\w+\\s+SET|DELETE\\s+FROM|CREATE\\s+TABLE|DROP\\s+TABLE)\\b"
+    paths:
+      include:
+        - src/g1_concordance/extraction/
+    message: "Extractors must be strictly read-only (catalog queries only; no trial writes)."
+    languages: [python]
+    severity: ERROR

@@ -1,0 +1,51 @@
+name: Release (PyPI, Docker, SBOM & Signed Artifacts)
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+  packages: write
+  id-token: write
+
+jobs:
+  build-and-sign:
+    name: Build Package, SBOM & Checksums
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build sdist & wheel
+        run: |
+          python -m pip install --upgrade pip build cyclonedx-bom
+          python -m build
+      - name: Generate CycloneDX SBOM
+        run: |
+          pip install -e .
+          cyclonedx-py environment --of JSON -o dist/sbom.cdx.json
+      - name: Generate SHA256SUMS
+        run: |
+          cd dist
+          sha256sum * > SHA256SUMS.txt
+      - name: Sign checksums with Cosign (keyless OIDC)
+        uses: sigstore/cosign-installer@v3
+      - run: |
+          cosign sign-blob --yes --bundle dist/SHA256SUMS.txt.sigstore.json dist/SHA256SUMS.txt
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-dist
+          path: dist/
+
+  docker-image:
+    name: Build & Push Docker Image from Source
+    runs-on: ubuntu-latest
+    needs: [build-and-sign]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Docker image
+        run: docker build -t ghcr.io/g1163rt-security-labs/g1-concordance:${GITHUB_REF_NAME} .

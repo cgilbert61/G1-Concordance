@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://g1163rt.ai/schemas/concordance/decision_queue.v1.json",
+  "title": "G1 Concordance Decision Queue v1.0.0",
+  "type": "object",
+  "required": ["schema_version", "run_provenance", "items"],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "run_provenance": {
+      "type": "object",
+      "required": ["run_id", "scanner_version", "config_hash", "estate_snapshot_id", "ai_enabled"],
+      "properties": {
+        "run_id": { "type": "string" },
+        "scanner_version": { "type": "string" },
+        "config_hash": { "type": "string" },
+        "estate_snapshot_id": { "type": "string" },
+        "ai_enabled": { "type": "boolean" },
+        "ai_provider": { "type": ["string", "null"] },
+        "ai_model": { "type": ["string", "null"] },
+        "ai_version": { "type": ["string", "null"] }
+      }
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "conflict_id",
+          "concept_urn",
+          "concept_name",
+          "tier",
+          "conflict_type",
+          "blast_radius",
+          "evidence_hash",
+          "member_pairs",
+          "question"
+        ],
+        "properties": {
+          "conflict_id": { "type": "string" },
+          "concept_urn": { "type": "string" },
+          "concept_name": { "type": "string" },
+          "tier": { "type": "string", "enum": ["entity", "attribute"] },
+          "conflict_type": { "type": "string" },
+          "blast_radius": { "type": "integer", "minimum": 0 },
+          "owner": { "type": ["string", "null"] },
+          "evidence_hash": { "type": "string" },
+          "member_pairs": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": { "type": "string" }
+            }
+          },
+          "question": { "type": "string" },
+          "question_ai_generated": { "type": "boolean" },
+          "definitions": { "type": "array", "items": { "type": "object" } }
+        }
+      }
+    }
+  }
+}

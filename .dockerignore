@@ -1,0 +1,11 @@
+.git/
+.venv/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+reports/
+.concordance/
+*.duckdb
+__pycache__/
+*.pyc

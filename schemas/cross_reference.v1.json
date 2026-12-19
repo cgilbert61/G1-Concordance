@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://g1163rt.ai/schemas/concordance/cross_reference.v1.json",
+  "title": "G1 Concordance Cross-Reference v1.0.0",
+  "type": "object",
+  "required": ["schema_version", "run_provenance", "mappings"],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "run_provenance": {
+      "type": "object",
+      "required": ["run_id", "scanner_version", "config_hash", "estate_snapshot_id", "ai_enabled"],
+      "properties": {
+        "run_id": { "type": "string" },
+        "scanner_version": { "type": "string" },
+        "config_hash": { "type": "string" },
+        "estate_snapshot_id": { "type": "string" },
+        "ai_enabled": { "type": "boolean" },
+        "ai_provider": { "type": ["string", "null"] },
+        "ai_model": { "type": ["string", "null"] },
+        "ai_version": { "type": ["string", "null"] }
+      }
+    },
+    "mappings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "concept_urn",
+          "concept_name",
+          "tier",
+          "member_urn",
+          "system_id",
+          "schema_name",
+          "table_name",
+          "is_boilerplate",
+          "reduced_signal"
+        ],
+        "properties": {
+          "concept_urn": { "type": "string" },
+          "concept_name": { "type": "string" },
+          "tier": { "type": "string", "enum": ["entity", "attribute"] },
+          "member_urn": { "type": "string" },
+          "system_id": { "type": "string" },
+          "schema_name": { "type": "string" },
+          "table_name": { "type": "string" },
+          "column_name": { "type": ["string", "null"] },
+          "canonical_type": { "type": ["string", "null"] },
+          "cohesion_score": { "type": "number", "minimum": 0, "maximum": 1 },
+          "is_boilerplate": { "type": "boolean" },
+          "reduced_signal": { "type": "boolean" }
+        }
+      }
+    }
+  }
+}

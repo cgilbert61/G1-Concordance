@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>G1 Concordance — Local Setup Console</title>
+<style>
+  :root {
+    --bg: #f8fafc; --surface: #ffffff; --border: #e2e8f0;
+    --text: #0f172a; --muted: #475569; --accent: #1d4ed8; --accent-hover: #1e40af;
+    --ok: #15803d; --warn: #b45309; --danger: #b91c1c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         background: var(--bg); color: var(--text); line-height: 1.45; }
+  .g1-topbar { position: sticky; top: 0; z-index: 100; background: #0f172a; color: #f8fafc;
+               border-bottom: 2px solid #1d4ed8; padding: 0.65rem 1.5rem;
+               display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+  .g1-topbar-left { display: flex; align-items: center; gap: 0.85rem; }
+  .g1-logo { width: 38px; height: 38px; border-radius: 6px; object-fit: contain; background: #ffffff; padding: 2px; }
+  .g1-title { font-weight: 800; font-size: 1.05rem; letter-spacing: 0.01em; color: #ffffff; }
+  .g1-subtitle { font-size: 0.76rem; color: #94a3b8; }
+  .g1-pill { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;
+             background: rgba(29, 78, 216, 0.25); color: #bfdbfe; border: 1px solid rgba(147, 197, 253, 0.35);
+             padding: 0.25rem 0.6rem; border-radius: 999px; }
+  .shell { display: flex; min-height: calc(100vh - 58px); }
+  .token-row { display: flex; gap: 0.45rem; align-items: center; margin-top: 0.25rem; }
+  .token-row input { margin-top: 0; flex: 1; }
+  .sidebar { width: 240px; background: var(--surface); border-right: 1px solid var(--border);
+             padding: 1.25rem 1rem; display: flex; flex-direction: column; gap: 0.4rem; }
+  .brand { font-weight: 800; font-size: 1.05rem; margin-bottom: 0.25rem; }
+  .subbrand { font-size: 0.75rem; color: var(--muted); margin-bottom: 1rem; }
+  .nav-btn { text-align: left; background: transparent; border: none; padding: 0.55rem 0.75rem;
+             border-radius: 6px; cursor: pointer; font-size: 0.9rem; color: var(--text); }
+  .nav-btn:hover, .nav-btn.active { background: #eff6ff; color: var(--accent); font-weight: 600; }
+  .main { flex: 1; padding: 1.75rem 2rem; max-width: 1120px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+          padding: 1.25rem; margin-bottom: 1.25rem; }
+  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 1.25rem; }
+  .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; }
+  .kpi .label { font-size: 0.75rem; text-transform: uppercase; color: var(--muted); }
+  .kpi .val { font-size: 1.6rem; font-weight: 700; margin-top: 0.25rem; }
+  .btn { background: var(--accent); color: #fff; border: none; border-radius: 6px;
+         padding: 0.5rem 0.95rem; font-size: 0.875rem; font-weight: 600; cursor: pointer; }
+  .btn:hover { background: var(--accent-hover); }
+  .btn-secondary { background: #e2e8f0; color: var(--text); }
+  .btn-secondary:hover { background: #cbd5e1; }
+  .btn-danger { background: var(--danger); color: #fff; }
+  input, select, textarea { width: 100%; padding: 0.48rem 0.65rem; border: 1px solid var(--border);
+                            border-radius: 6px; font-size: 0.875rem; margin-top: 0.25rem; }
+  label { display: block; font-size: 0.82rem; font-weight: 600; margin-top: 0.75rem; }
+  .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.85rem; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.84rem; margin-top: 0.75rem; }
+  th, td { text-align: left; padding: 0.5rem 0.6rem; border: 1px solid var(--border); }
+  th { background: #f1f5f9; }
+  .banner { background: #fffbeb; border-left: 4px solid var(--warn); padding: 0.75rem 1rem;
+            border-radius: 4px; font-size: 0.85rem; margin: 0.75rem 0; }
+  .info { background: #eff6ff; border-left: 4px solid var(--accent); padding: 0.75rem 1rem;
+          border-radius: 4px; font-size: 0.85rem; margin: 0.75rem 0; }
+  .badge { display: inline-block; padding: 0.15rem 0.45rem; border-radius: 4px; font-size: 0.75rem; font-weight: 600; }
+  .ok { background: #dcfce7; color: var(--ok); }
+  .err { background: #fee2e2; color: var(--danger); }
+  .hidden { display: none !important; }
+  .progress-bar { width: 100%; height: 10px; background: #e2e8f0; border-radius: 6px; overflow: hidden; margin: 0.75rem 0; }
+  .progress-fill { height: 100%; background: var(--accent); width: 0%; transition: width 0.25s; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.8rem; }
+  .auth-box { max-width: 460px; margin: 4rem auto; }
+  .footer { margin-top: auto; padding-top: 1rem; font-size: 0.72rem; color: var(--muted); border-top: 1px solid var(--border); }
+</style>
+</head>
+<body>
+
+<!-- Standard G1163RT Security Labs Institutional Header -->
+<header class="g1-topbar">
+  <div class="g1-topbar-left">
+    <img src="/static/g1_logo.png" alt="G1163RT Security Labs Logo" class="g1-logo" />
+    <div>
+      <div class="g1-title">G1 Concordance <span style="font-weight:400;color:#93c5fd;">· Enterprise Reconciliation Scanner</span></div>
+      <div class="g1-subtitle">G1163RT Security Labs · ops@g1163rt.ai</div>
+    </div>
+  </div>
+  <div class="g1-pill">Localhost · Air-Gap Safe · v0.1.0</div>
+</header>
+
+<!-- First-Run Auth Setup / Login Gate -->
+<div id="auth-view" class="auth-box card hidden">
+  <div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:0.5rem;">
+    <img src="/static/g1_logo.png" alt="G1 Logo" style="width:44px;height:44px;border-radius:6px;border:1px solid var(--border);padding:2px;background:#fff;" />
+    <div>
+      <h2 id="auth-title" style="margin:0;font-size:1.15rem;">G1 Concordance — Local Console Access</h2>
+      <div style="font-size:0.78rem;color:var(--muted);">G1163RT Security Labs</div>
+    </div>
+  </div>
+  <p id="auth-desc" style="font-size:0.86rem;color:var(--muted);margin-top:0.5rem;">
+    Localhost only. Nothing is hosted and nothing phones home. Outputs are sensitive estate documents.
+  </p>
+  <label id="auth-secret-label">Create Local Console Password / Access Token (min 8 chars)</label>
+  <div class="token-row">
+    <input id="auth-secret" type="password" placeholder="Choose any password (8+ chars) or generate one" />
+    <button type="button" class="btn btn-secondary" style="white-space:nowrap;" onclick="toggleAuthSecretVisibility()" id="toggle-vis-btn">Show</button>
+    <button type="button" class="btn btn-secondary hidden" style="white-space:nowrap;" onclick="generateLocalToken()" id="gen-token-btn">Generate Token</button>
+    <button type="button" class="btn btn-secondary hidden" style="white-space:nowrap;" onclick="copyAuthSecret()" id="copy-token-btn">Copy</button>
+  </div>
+  <div id="auth-actor-wrap" class="hidden">
+    <label>Your Name (recorded in Activity Log)
+      <input id="auth-actor" type="text" placeholder="e.g., Alex Rivera" />
+    </label>
+  </div>
+  <div style="margin-top:1rem;">
+    <button id="auth-submit" class="btn" onclick="submitAuth()">Continue</button>
+  </div>
+  <p id="auth-help" style="font-size:0.78rem;color:var(--muted);margin-top:0.75rem;"></p>
+  <p id="auth-error" style="color:var(--danger);font-size:0.85rem;"></p>
+</div>
+
+<!-- Main Authenticated Console Shell -->
+<div id="app-shell" class="shell hidden">
+  <aside class="sidebar">
+    <div class="brand">G1 Concordance</div>
+    <div class="subbrand">Enterprise Reconciliation Scanner</div>
+    <label style="margin-top:0;font-size:0.75rem;">Active Project
+      <select id="project-select" onchange="onProjectChange()"></select>
+    </label>
+    <button class="btn btn-secondary" style="margin:0.35rem 0 0.75rem 0;font-size:0.8rem;" onclick="createNewProject()">+ New Project</button>
+    <button class="nav-btn active" data-view="home" onclick="showView('home')">Estate Home</button>
+    <button class="nav-btn" data-view="setup" onclick="showView('setup')">Setup Wizard</button>
+    <button class="nav-btn" data-view="runs" onclick="showView('runs')">Runs &amp; Coverage</button>
+    <button class="nav-btn" data-view="concepts" onclick="showView('concepts')">Review: Concepts &amp; Graph</button>
+    <button class="nav-btn" data-view="conflicts" onclick="showView('conflicts')">Review: Conflicts &amp; Queue</button>
+    <button class="nav-btn" data-view="search" onclick="showView('search')">Estate Search</button>
+    <button class="nav-btn" data-view="audit" onclick="showView('audit')">Activity &amp; AI Audit</button>
+    <button class="nav-btn" data-view="security" onclick="showView('security')">Signing, Bundle &amp; Retrain</button>
+    <button class="nav-btn" style="margin-top:0.5rem;color:var(--danger);" onclick="logout()">Sign Out</button>
+    <div class="footer">G1163RT Security Labs<br/>ops@g1163rt.ai · Apache-2.0</div>
+  </aside>
+
+  <main class="main">
+    <!-- 1. Estate Home View -->
+    <section id="view-home">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
+        <div>
+          <h1 style="margin:0;" id="home-title">Estate Overview</h1>
+          <div style="font-size:0.85rem;color:var(--muted);" id="home-subtitle"></div>
+        </div>
+        <div style="display:flex;gap:0.5rem;">
+          <button class="btn btn-secondary" onclick="loadSampleEstate()">Load Sample Estate</button>
+          <button class="btn" onclick="showView('setup')">Configure &amp; Scan</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi"><div class="label">Systems Scanned</div><div class="val" id="kpi-systems">0 / 0</div></div>
+        <div class="kpi"><div class="label">Concepts Found</div><div class="val" id="kpi-concepts">0</div></div>
+        <div class="kpi"><div class="label">Conflicts (Open / Decided)</div><div class="val" id="kpi-conflicts">0 / 0</div></div>
+        <div class="kpi"><div class="label">Coverage</div><div class="val" id="kpi-coverage">0%</div></div>
+      </div>
+
+      <div class="info">
+        <strong>Claims Discipline:</strong> Concordance inspects declared metadata catalogs only (read-only verified via catalog privileges). It does not read business records by default, merge/cleanse data, generate an ontology, or issue readiness scores.
+      </div>
+
+      <div class="card">
+        <h3 style="margin-top:0;">Latest Run</h3>
+        <div id="home-latest-run" style="font-size:0.875rem;color:var(--muted);">No scans have been executed for this project yet.</div>
+      </div>
+    </section>
+
+    <!-- 2. Guided Setup Wizard -->
+    <section id="view-setup" class="hidden">
+      <h1 style="margin-top:0;">Guided Setup Wizard</h1>
+      <div class="card">
+        <h3>Step 1 — Scope &amp; Environment</h3>
+        <div class="row">
+          <label>Project Display Name <input id="cfg-name" type="text" /></label>
+          <label>Environment Class
+            <select id="cfg-env">
+              <option value="production">production (default)</option>
+              <option value="test">test</option>
+              <option value="development">development</option>
+              <option value="sandbox">sandbox</option>
+            </select>
+          </label>
+          <label>Named Actor (for Activity Log) <input id="cfg-actor" type="text" value="Operator" /></label>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Step 2 — Systems Inventory (Single Add or Bulk CSV/YAML Import)</h3>
+        <div class="row">
+          <label>System ID <input id="sys-id" placeholder="erp_prod" /></label>
+          <label>Logical System <input id="sys-logical" placeholder="erp" /></label>
+          <label>Environment
+            <select id="sys-env">
+              <option value="production">production</option>
+              <option value="test">test</option>
+              <option value="development">development</option>
+              <option value="sandbox">sandbox</option>
+            </select>
+          </label>
+          <label>Host <input id="sys-host" value="localhost" /></label>
+          <label>Port <input id="sys-port" type="number" value="5432" /></label>
+          <label>Database <input id="sys-db" placeholder="erp_db" /></label>
+          <label>Username <input id="sys-user" placeholder="ro_scanner" /></label>
+          <label>In-Scope Schemas (comma-sep) <input id="sys-schemas" value="public" /></label>
+          <label>Secret Ref (env:VAR or store:name) <input id="sys-secret" placeholder="env:ERP_PG_PASS" /></label>
+          <label>Owner <input id="sys-owner" placeholder="Data Platform" /></label>
+        </div>
+        <div style="margin-top:0.75rem;display:flex;gap:0.5rem;">
+          <button class="btn btn-secondary" onclick="addSystemFromForm()">Add System</button>
+          <button class="btn btn-secondary" onclick="testAllSystems()">Test All Connections &amp; Read-Only</button>
+        </div>
+
+        <label style="margin-top:1rem;">Bulk Import Systems (paste CSV or YAML)</label>
+        <textarea id="bulk-input" rows="4" placeholder="system_id,logical_system,environment,dialect,host,port,database,username,in_scope_schemas,secret_ref,owner"></textarea>
+        <div style="margin-top:0.5rem;display:flex;gap:0.5rem;">
+          <button class="btn btn-secondary" onclick="bulkImport('csv')">Import CSV</button>
+          <button class="btn btn-secondary" onclick="bulkImport('yaml')">Import YAML</button>
+        </div>
+
+        <table>
+          <thead><tr><th>System ID</th><th>Logical</th><th>Env</th><th>Dialect</th><th>Host/DB</th><th>Schemas</th><th>Connection / RO Check</th><th></th></tr></thead>
+          <tbody id="systems-tbody"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h3>Step 3 — Optional AI Provider (Google Gemini)</h3>
+        <div class="banner" id="ai-terms-banner">
+          <strong>Provider-Terms Warning:</strong> Configuring a cloud AI provider sends sanitized, deduplicated metadata vocabulary from this estate to that provider under its data terms. Paid-tier Gemini / Vertex AI endpoints offer no-retention terms. Every outbound payload is recorded in the local AI Audit Log.
+        </div>
+        <div class="row">
+          <label>AI Mode
+            <select id="ai-enabled">
+              <option value="false">No-AI Mode (Deterministic, Air-Gap Safe)</option>
+              <option value="true">Google Gemini (Deduplicated Vocabulary)</option>
+            </select>
+          </label>
+          <label>Model
+            <select id="ai-model"></select>
+          </label>
+          <label>Per-Scan Cost Cap (USD)
+            <input id="ai-cap" type="number" step="0.1" value="1.0" />
+          </label>
+          <label>Gemini API Key (Write-Only; Local Store Only)
+            <input id="ai-key" type="password" placeholder="Optional; never echoed back" />
+          </label>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Step 4 — Save &amp; Launch Scan</h3>
+        <div style="display:flex;gap:0.75rem;">
+          <button class="btn btn-secondary" onclick="saveConfig()">Save Configuration</button>
+          <button class="btn" onclick="saveAndRun(false)">Save &amp; Run Scan</button>
+          <button class="btn btn-secondary" onclick="saveAndRun(true)">Save &amp; Run (No-AI Mode)</button>
+        </div>
+        <p id="setup-msg" style="font-size:0.85rem;margin-top:0.5rem;"></p>
+      </div>
+    </section>
+
+    <!-- 3. Runs, Live Staged Progress & Coverage-First Gate -->
+    <section id="view-runs" class="hidden">
+      <h1 style="margin-top:0;">Run Control &amp; History</h1>
+      <div id="live-run-card" class="card hidden">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <h3 style="margin:0;">Active Scan: <code id="live-run-id"></code></h3>
+          <button class="btn btn-danger" onclick="cancelActiveRun()">Cancel Scan</button>
+        </div>
+        <div class="progress-bar"><div id="live-progress-fill" class="progress-fill"></div></div>
+        <div id="live-stage-text" style="font-size:0.875rem;color:var(--muted);"></div>
+      </div>
+
+      <!-- Coverage-First Completion Panel -->
+      <div id="coverage-card" class="card hidden">
+        <h3 style="margin-top:0;">Signed Coverage Statement (Presented First Before Results)</h3>
+        <p style="font-size:0.82rem;color:var(--muted);" id="coverage-sig-meta"></p>
+        <table>
+          <thead><tr><th>System</th><th>Logical</th><th>Env</th><th>State</th><th>RO Verified</th><th>Tables</th><th>Columns</th><th>Notes</th></tr></thead>
+          <tbody id="coverage-tbody"></tbody>
+        </table>
+        <div style="margin-top:1rem;">
+          <strong>Download Standalone Artifacts:</strong>
+          <div id="artifact-links" style="display:flex;flex-wrap:wrap;gap:0.5rem;margin-top:0.5rem;"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-top:0;">Run History</h3>
+        <table>
+          <thead><tr><th>Run ID</th><th>Status</th><th>Stage</th><th>Mode</th><th>Started</th><th>Actions</th></tr></thead>
+          <tbody id="runs-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 4. Review Console: Concepts & Concept Graph View -->
+    <section id="view-concepts" class="hidden">
+      <h1 style="margin-top:0;">Review Console — Concepts &amp; Graph</h1>
+      <div class="card">
+        <h3 style="margin-top:0;">Concept Graph (Member Tables &amp; Weighted Join/FK Edges)</h3>
+        <svg id="concept-graph-svg" width="100%" height="260" style="border:1px solid var(--border);border-radius:6px;background:#fafcff;"></svg>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0;">Candidate Concepts</h3>
+        <table>
+          <thead><tr><th>Concept</th><th>Tier</th><th>Members</th><th>Min Cohesion</th><th>Signal Mode</th><th>Inspect</th></tr></thead>
+          <tbody id="concepts-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 5. Review Console: Conflicts, Side-by-Side Triage, Bulk Decisions & Packets -->
+    <section id="view-conflicts" class="hidden">
+      <h1 style="margin-top:0;">Review Console — Conflict Decision Queue</h1>
+      <div class="card">
+        <div class="row">
+          <label>Named Decider (Required — Anonymous Decisions Rejected)
+            <input id="decider-name" placeholder="e.g., Alex Rivera" />
+          </label>
+          <label>One-Line Rationale
+            <input id="decider-rationale" placeholder="Why these are the same or different concepts" />
+          </label>
+        </div>
+        <div style="margin-top:0.75rem;display:flex;gap:0.5rem;flex-wrap:wrap;">
+          <button class="btn" onclick="submitBulkDecision('SAME_CONCEPT')">Bulk Decide: SAME_CONCEPT</button>
+          <button class="btn btn-secondary" onclick="submitBulkDecision('DIFFERENT_CONCEPT')">Bulk Decide: DIFFERENT_CONCEPT</button>
+          <button class="btn btn-secondary" onclick="exportDecisionPackets()">Export Per-Owner Decision Packets</button>
+        </div>
+        <p id="conflict-msg" style="font-size:0.85rem;margin-top:0.5rem;"></p>
+        <table>
+          <thead><tr><th><input type="checkbox" onclick="toggleAllConflicts(this.checked)" /></th><th>Blast</th><th>Concept</th><th>Type</th><th>Owner</th><th>Question &amp; Side-by-Side Definitions</th></tr></thead>
+          <tbody id="conflicts-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 6. Estate-Wide Search -->
+    <section id="view-search" class="hidden">
+      <h1 style="margin-top:0;">Estate-Wide Search</h1>
+      <div class="card">
+        <div class="row">
+          <label>Search Query (column, table, concept, or code set)
+            <input id="search-q" placeholder="e.g., email, customer, currency" onkeydown="if(event.key==='Enter') runEstateSearch()" />
+          </label>
+          <label>Filter Kind
+            <select id="search-kind">
+              <option value="">All</option>
+              <option value="concept">Concepts</option>
+              <option value="dataset">Tables / Datasets</option>
+              <option value="field">Columns / Fields</option>
+              <option value="codeset">Code Sets</option>
+            </select>
+          </label>
+        </div>
+        <button class="btn" style="margin-top:0.75rem;" onclick="runEstateSearch()">Search Scanned Estate</button>
+        <table>
+          <thead><tr><th>Kind</th><th>System</th><th>Name</th><th>Detail</th><th>URN</th></tr></thead>
+          <tbody id="search-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 7. Activity Log & AI Audit Log -->
+    <section id="view-audit" class="hidden">
+      <h1 style="margin-top:0;">Activity Log &amp; AI Audit Log</h1>
+      <div class="card">
+        <h3 style="margin-top:0;">Consequential Activity Log</h3>
+        <table>
+          <thead><tr><th>Timestamp (UTC)</th><th>Actor</th><th>Action</th><th>Details</th></tr></thead>
+          <tbody id="activity-tbody"></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0;">AI Audit Log (Every Outbound Payload)</h3>
+        <table>
+          <thead><tr><th>Timestamp</th><th>Run</th><th>Job</th><th>Provider/Model</th><th>Redactions</th><th>Cached</th><th>Cost ($)</th></tr></thead>
+          <tbody id="ai-audit-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 5. Signing Identity & Security -->
+    <section id="view-security" class="hidden">
+      <h1 style="margin-top:0;">Signing Identity &amp; Security</h1>
+      <div class="card">
+        <h3 style="margin-top:0;">Local Ed25519 Signing Key</h3>
+        <p style="font-size:0.85rem;">Active Fingerprint: <code id="sec-fingerprint"></code></p>
+        <p style="font-size:0.82rem;color:var(--muted);">
+          Coverage statements embed the public key so verification survives rotation and re-installation.
+          An embedded key makes a statement tamper-evident, and identity-authenticated only for a verifier who trusts this fingerprint.
+        </p>
+        <div class="row" style="max-width:460px;">
+          <label>Named Actor <input id="rot-actor" value="Operator" /></label>
+        </div>
+        <button class="btn" style="margin-top:0.75rem;" onclick="rotateKey()">Rotate Signing Key</button>
+        <table>
+          <thead><tr><th>Fingerprint</th><th>Status</th><th>Created</th><th>Rotated</th></tr></thead>
+          <tbody id="keys-tbody"></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0;">Portable Project Bundle (Never Exports Credentials)</h3>
+        <button class="btn btn-secondary" onclick="downloadProjectBundle()">Export Portable Project Bundle (.g1c.json)</button>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0;">Per-Estate Scorer Retraining (Deliberate &amp; Logged)</h3>
+        <p style="font-size:0.82rem;color:var(--muted);">Retrains signal weights strictly from attributed human Decision Records and logs before/after weights in the Activity Log.</p>
+        <button class="btn" onclick="retrainEstateScorer()">Retrain Scorer From Decisions</button>
+        <pre id="retrain-out" style="font-size:0.78rem;background:#f8fafc;padding:0.65rem;border:1px solid var(--border);border-radius:6px;margin-top:0.5rem;"></pre>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+let state = {
+  initialized: false,
+  projectId: null,
+  systems: [],
+  activeRunId: null,
+  models: ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"]
+};
+
+async function api(url, opts = {}) {
+  const res = await fetch(url, {
+    headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
+    ...opts
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(err.detail || res.statusText);
+  }
+  return res.json();
+}
+
+async function boot() {
+  const status = await api("/api/auth/status");
+  state.initialized = status.initialized;
+  state.models = status.available_gemini_models || state.models;
+  const modelSel = document.getElementById("ai-model");
+  modelSel.innerHTML = state.models.map(m => `<option value="${m}">${m}</option>`).join("");
+
+  if (!status.authenticated) {
+    document.getElementById("auth-view").classList.remove("hidden");
+    document.getElementById("app-shell").classList.add("hidden");
+    if (!status.initialized) {
+      document.getElementById("auth-title").textContent = "First-Run Setup — Create Your Local Console Password";
+      document.getElementById("auth-desc").textContent =
+        "There is no pre-set password. Choose any new password (8+ characters) or click 'Generate Token' to protect this local console, and save it for future sign-ins.";
+      document.getElementById("auth-secret-label").textContent = "New Local Console Password / Access Token (min 8 chars)";
+      document.getElementById("auth-actor-wrap").classList.remove("hidden");
+      document.getElementById("gen-token-btn").classList.remove("hidden");
+      document.getElementById("copy-token-btn").classList.remove("hidden");
+      document.getElementById("auth-submit").textContent = "Create Password & Enter Console";
+      document.getElementById("auth-help").textContent =
+        "Stored locally as a salted Scrypt hash in .concordance/console_auth.json (never transmitted anywhere).";
+    } else {
+      document.getElementById("auth-title").textContent = "Sign In — G1 Concordance Console";
+      document.getElementById("auth-desc").textContent =
+        "Enter the local console password or access token you created during First-Run Setup.";
+      document.getElementById("auth-secret-label").textContent = "Local Console Password / Access Token";
+      document.getElementById("auth-submit").textContent = "Sign In";
+      document.getElementById("auth-help").innerHTML =
+        "Forgot your local password? Restart with <code>g1-concordance console --reset-auth</code> to set a new one.";
+    }
+    return;
+  }
+  document.getElementById("auth-view").classList.add("hidden");
+  document.getElementById("app-shell").classList.remove("hidden");
+  await refreshProjects();
+}
+
+function toggleAuthSecretVisibility() {
+  const inp = document.getElementById("auth-secret");
+  const btn = document.getElementById("toggle-vis-btn");
+  if (inp.type === "password") {
+    inp.type = "text";
+    btn.textContent = "Hide";
+  } else {
+    inp.type = "password";
+    btn.textContent = "Show";
+  }
+}
+
+function generateLocalToken() {
+  const bytes = new Uint8Array(18);
+  crypto.getRandomValues(bytes);
+  const token = "g1c_" + Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+  const inp = document.getElementById("auth-secret");
+  inp.value = token;
+  inp.type = "text";
+  document.getElementById("toggle-vis-btn").textContent = "Hide";
+  document.getElementById("auth-help").textContent =
+    "Generated a secure local token. Click 'Copy' and save it before continuing.";
+}
+
+async function copyAuthSecret() {
+  const val = document.getElementById("auth-secret").value;
+  if (!val) return;
+  try {
+    await navigator.clipboard.writeText(val);
+    document.getElementById("auth-help").textContent = "Copied token to clipboard.";
+  } catch {
+    document.getElementById("auth-help").textContent = "Select and copy the token from the field above.";
+  }
+}
+
+async function submitAuth() {
+  const secret = document.getElementById("auth-secret").value;
+  const actor = document.getElementById("auth-actor").value || "Operator";
+  const errEl = document.getElementById("auth-error");
+  errEl.textContent = "";
+  try {
+    if (!state.initialized) {
+      await api("/api/auth/setup", { method: "POST", body: JSON.stringify({ access_secret: secret, actor }) });
+    } else {
+      await api("/api/auth/login", { method: "POST", body: JSON.stringify({ access_secret: secret }) });
+    }
+    await boot();
+  } catch (e) { errEl.textContent = e.message; }
+}
+
+async function logout() {
+  await api("/api/auth/logout", { method: "POST" });
+  location.reload();
+}
+
+async function refreshProjects() {
+  const data = await api("/api/projects");
+  const sel = document.getElementById("project-select");
+  let list = data.projects;
+  if (!list.length) {
+    await api("/api/projects", {
+      method: "POST",
+      body: JSON.stringify({ project_id: "default", project_name: "Default Estate", environment_class: "production", actor: "Operator" })
+    });
+    list = ["default"];
+  }
+  sel.innerHTML = list.map(p => `<option value="${p}">${p}</option>`).join("");
+  state.projectId = state.projectId && list.includes(state.projectId) ? state.projectId : list[0];
+  sel.value = state.projectId;
+  await onProjectChange();
+}
+
+async function createNewProject() {
+  const pid = prompt("New project ID (lowercase slug, e.g. acme_estate):");
+  if (!pid) return;
+  const pname = prompt("Display name:", pid) || pid;
+  const actor = prompt("Your name (Activity Log):", "Operator") || "Operator";
+  await api("/api/projects", {
+    method: "POST",
+    body: JSON.stringify({ project_id: pid, project_name: pname, environment_class: "production", actor })
+  });
+  state.projectId = pid.trim().toLowerCase().replace(/\s+/g, "_");
+  await refreshProjects();
+}
+
+async function onProjectChange() {
+  state.projectId = document.getElementById("project-select").value;
+  await Promise.all([loadHome(), loadConfig(), loadRuns(), loadAudit(), loadKeys()]);
+}
+
+function showView(name) {
+  ["home", "setup", "runs", "concepts", "conflicts", "search", "audit", "security"].forEach(v => {
+    document.getElementById(`view-${v}`).classList.toggle("hidden", v !== name);
+  });
+  document.querySelectorAll(".nav-btn[data-view]").forEach(b => {
+    b.classList.toggle("active", b.dataset.view === name);
+  });
+  if (name === "concepts") loadReviewConcepts();
+  if (name === "conflicts") loadReviewConflicts();
+}
+
+async function latestRunId() {
+  const d = await api(`/api/projects/${state.projectId}/runs`);
+  return d.runs.length ? d.runs[0].run_id : null;
+}
+
+async function loadReviewConcepts() {
+  const rid = await latestRunId();
+  if (!rid) return;
+  const d = await api(`/api/projects/${state.projectId}/runs/${rid}/concepts`);
+  state.reviewConcepts = d.concepts || [];
+  state.reviewEdges = d.edges || [];
+  document.getElementById("concepts-tbody").innerHTML = state.reviewConcepts.map((c, i) => `
+    <tr>
+      <td><strong>${c.name}</strong></td><td>${c.tier}</td><td>${c.member_count}</td>
+      <td>${c.min_pairwise_score.toFixed(3)}</td><td>${c.reduced_signal ? 'No-AI (reduced-signal)' : 'AI-Assisted'}</td>
+      <td><button class="btn btn-secondary" style="padding:0.2rem 0.5rem;" onclick="renderConceptGraph(${i})">Graph</button></td>
+    </tr>
+  `).join("");
+  if (state.reviewConcepts.length) renderConceptGraph(0);
+}
+
+function renderConceptGraph(idx) {
+  const c = state.reviewConcepts[idx];
+  const svg = document.getElementById("concept-graph-svg");
+  if (!c) { svg.innerHTML = ""; return; }
+  const nodes = c.members.map((m, i) => ({
+    label: `${m.system_id}.${m.table_name}${m.column_name ? '.' + m.column_name : ''}`,
+    x: 110 + (i % 4) * 210,
+    y: 70 + Math.floor(i / 4) * 100
+  }));
+  let lines = "";
+  for (let i = 0; i < nodes.length; i++) {
+    for (let j = i + 1; j < nodes.length; j++) {
+      lines += `<line x1="${nodes[i].x}" y1="${nodes[i].y}" x2="${nodes[j].x}" y2="${nodes[j].y}" stroke="#93c5fd" stroke-width="2" />`;
+    }
+  }
+  const boxes = nodes.map(n =>
+    `<g><rect x="${n.x - 85}" y="${n.y - 20}" width="170" height="40" rx="6" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.5" />` +
+    `<text x="${n.x}" y="${n.y + 4}" text-anchor="middle" font-size="11" fill="#0f172a">${n.label.slice(0, 26)}</text></g>`
+  ).join("");
+  svg.innerHTML = lines + boxes;
+}
+
+async function loadReviewConflicts() {
+  const rid = await latestRunId();
+  if (!rid) return;
+  const d = await api(`/api/projects/${state.projectId}/runs/${rid}/conflicts`);
+  document.getElementById("conflicts-tbody").innerHTML = (d.conflicts || []).map(c => `
+    <tr>
+      <td><input type="checkbox" class="cfl-cb" value="${c.conflict_id}" /></td>
+      <td><strong>${c.blast_radius}</strong></td>
+      <td>${c.concept_name}</td>
+      <td><span class="badge err">${c.conflict_type}</span></td>
+      <td>${c.owner || 'Unassigned'}</td>
+      <td><div>${c.question}</div><div style="font-size:0.75rem;color:var(--muted);margin-top:0.25rem;">${(c.definitions || []).map(df => `<code>${df.system_id || df.source}:${df.column || df.verdict || ''}(${df.raw_type || ''})</code>`).join(' vs ')}</div></td>
+    </tr>
+  `).join("");
+}
+
+function toggleAllConflicts(checked) {
+  document.querySelectorAll(".cfl-cb").forEach(cb => cb.checked = checked);
+}
+
+async function submitBulkDecision(verdict) {
+  const rid = await latestRunId();
+  const decider = document.getElementById("decider-name").value.trim();
+  const rationale = document.getElementById("decider-rationale").value.trim();
+  const ids = Array.from(document.querySelectorAll(".cfl-cb:checked")).map(cb => cb.value);
+  const msg = document.getElementById("conflict-msg");
+  if (!decider) { msg.textContent = "Named decider is required (anonymous decisions are rejected)."; return; }
+  if (!ids.length) { msg.textContent = "Select one or more conflicts first."; return; }
+  const r = await api(`/api/projects/${state.projectId}/runs/${rid}/decisions`, {
+    method: "POST", body: JSON.stringify({ conflict_ids: ids, verdict, decider_name: decider, rationale })
+  });
+  msg.textContent = `Recorded ${r.recorded} attributed decision record(s) by ${decider}.`;
+  await loadHome();
+  await loadAudit();
+}
+
+async function exportDecisionPackets() {
+  const rid = await latestRunId();
+  const d = await api(`/api/projects/${state.projectId}/runs/${rid}/packets/export`, { method: "POST" });
+  document.getElementById("conflict-msg").textContent = `Exported ${d.packet_count} per-owner decision packet(s).`;
+}
+
+async function runEstateSearch() {
+  const q = document.getElementById("search-q").value.trim();
+  const kind = document.getElementById("search-kind").value;
+  const qs = new URLSearchParams({ q });
+  if (kind) qs.set("kind", kind);
+  const d = await api(`/api/projects/${state.projectId}/search?${qs.toString()}`);
+  document.getElementById("search-tbody").innerHTML = (d.hits || []).map(h => `
+    <tr><td>${h.kind}</td><td><code>${h.system_id}</code></td><td><strong>${h.name}</strong></td><td>${h.detail}</td><td><code>${h.urn}</code></td></tr>
+  `).join("");
+}
+
+async function downloadProjectBundle() {
+  const actor = document.getElementById("rot-actor").value.trim() || "Operator";
+  const d = await api(`/api/projects/${state.projectId}/export-bundle?actor=${encodeURIComponent(actor)}`);
+  const blob = new Blob([JSON.stringify(d, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `${state.projectId}.g1c.json`;
+  a.click();
+}
+
+async function retrainEstateScorer() {
+  const actor = document.getElementById("rot-actor").value.trim() || "Operator";
+  const outEl = document.getElementById("retrain-out");
+  try {
+    const r = await api(`/api/projects/${state.projectId}/retrain`, { method: "POST", body: JSON.stringify({ actor }) });
+    outEl.textContent = JSON.stringify(r, null, 2);
+    await loadAudit();
+  } catch (e) { outEl.textContent = e.message; }
+}
+
+async function loadHome() {
+  const d = await api(`/api/projects/${state.projectId}/home`);
+  document.getElementById("home-title").textContent = d.project_name;
+  document.getElementById("home-subtitle").textContent = `Environment class: ${d.environment_class} · Signing key: ${d.signing_fingerprint.slice(0, 16)}...`;
+  document.getElementById("kpi-systems").textContent = `${d.systems_scanned} / ${d.systems_total}`;
+  document.getElementById("kpi-concepts").textContent = String(d.concepts_found);
+  document.getElementById("kpi-conflicts").textContent = `${d.conflicts_open} / ${d.conflicts_decided}`;
+  document.getElementById("kpi-coverage").textContent = `${d.coverage_percent}%`;
+  const lr = document.getElementById("home-latest-run");
+  if (d.latest_run) {
+    lr.innerHTML = `Run <code>${d.latest_run.run_id}</code> — <strong>${d.latest_run.status}</strong> (${d.latest_run.started_at}) ` +
+      `<button class="btn btn-secondary" style="margin-left:0.5rem;" onclick="openCoverage('${d.latest_run.run_id}')">View Coverage Statement &amp; Downloads</button>`;
+  } else {
+    lr.textContent = "No scans have been executed for this project yet. Click 'Load Sample Estate' for an instant first run.";
+  }
+}
+
+async function loadSampleEstate() {
+  const actor = document.getElementById("cfg-actor").value || "Operator";
+  await api(`/api/projects/${state.projectId}/sample-estate?actor=${encodeURIComponent(actor)}`, { method: "POST" });
+  await loadConfig();
+  await loadHome();
+  showView("setup");
+  document.getElementById("setup-msg").textContent = "Sample estate loaded! Click 'Save & Run (No-AI Mode)' to run your first scan.";
+}
+
+async function loadConfig() {
+  const d = await api(`/api/projects/${state.projectId}/config`);
+  const cfg = d.config;
+  if (!cfg) return;
+  document.getElementById("cfg-name").value = cfg.project_name || "";
+  document.getElementById("cfg-env").value = cfg.environment_class || "production";
+  document.getElementById("ai-enabled").value = String(Boolean(cfg.ai && cfg.ai.enabled));
+  if (cfg.ai && cfg.ai.model) document.getElementById("ai-model").value = cfg.ai.model;
+  if (cfg.ai && cfg.ai.max_cost_usd != null) document.getElementById("ai-cap").value = cfg.ai.max_cost_usd;
+  state.systems = cfg.systems || [];
+  renderSystemsTable();
+}
+
+function renderSystemsTable(testResults = {}) {
+  const tb = document.getElementById("systems-tbody");
+  tb.innerHTML = state.systems.map((s, idx) => {
+    const tr = testResults[s.system_id];
+    const statusHtml = tr
+      ? (tr.reachable && tr.read_only_passed
+          ? `<span class="badge ok">OK (RO Verified)</span>`
+          : `<span class="badge err">${tr.message}</span>`)
+      : `<span style="color:var(--muted)">Not tested</span>`;
+    return `<tr>
+      <td><code>${s.system_id}</code></td><td>${s.logical_system}</td><td>${s.environment}</td>
+      <td>${s.dialect}</td><td>${s.host}:${s.port}/${s.database || ""}</td>
+      <td>${(s.in_scope_schemas || []).join(", ")}</td><td>${statusHtml}</td>
+      <td><button class="btn btn-secondary" style="padding:0.2rem 0.5rem;" onclick="removeSystem(${idx})">Remove</button></td>
+    </tr>`;
+  }).join("");
+}
+
+function addSystemFromForm() {
+  const sys = {
+    system_id: document.getElementById("sys-id").value.trim(),
+    logical_system: document.getElementById("sys-logical").value.trim(),
+    environment: document.getElementById("sys-env").value,
+    dialect: "postgres",
+    host: document.getElementById("sys-host").value.trim() || "localhost",
+    port: parseInt(document.getElementById("sys-port").value || "5432", 10),
+    database: document.getElementById("sys-db").value.trim(),
+    username: document.getElementById("sys-user").value.trim() || null,
+    in_scope_schemas: document.getElementById("sys-schemas").value.split(",").map(x => x.trim()).filter(Boolean),
+    secret_ref: document.getElementById("sys-secret").value.trim() || null,
+    owner: document.getElementById("sys-owner").value.trim() || null
+  };
+  if (!sys.system_id || !sys.logical_system) { alert("system_id and logical_system are required"); return; }
+  state.systems.push(sys);
+  renderSystemsTable();
+}
+
+function removeSystem(idx) { state.systems.splice(idx, 1); renderSystemsTable(); }
+
+async function bulkImport(fmt) {
+  const content = document.getElementById("bulk-input").value;
+  const d = await api(`/api/projects/${state.projectId}/systems/import`, {
+    method: "POST", body: JSON.stringify({ format: fmt, content })
+  });
+  state.systems = state.systems.concat(d.systems);
+  renderSystemsTable();
+}
+
+async function testAllSystems() {
+  const d = await api(`/api/projects/${state.projectId}/systems/test`, {
+    method: "POST", body: JSON.stringify({ systems: state.systems })
+  });
+  const map = {};
+  d.results.forEach(r => map[r.system_id] = r);
+  renderSystemsTable(map);
+}
+
+async function saveConfig() {
+  const aiEnabled = document.getElementById("ai-enabled").value === "true";
+  const actor = document.getElementById("cfg-actor").value.trim() || "Operator";
+  const payload = {
+    actor,
+    gemini_api_key: document.getElementById("ai-key").value.trim() || null,
+    config: {
+      schema_version: "1.0.0",
+      project_name: document.getElementById("cfg-name").value.trim() || state.projectId,
+      environment_class: document.getElementById("cfg-env").value,
+      systems: state.systems,
+      ai: {
+        enabled: aiEnabled,
+        provider: aiEnabled ? "gemini" : null,
+        model: document.getElementById("ai-model").value,
+        max_cost_usd: parseFloat(document.getElementById("ai-cap").value || "1.0"),
+        terms_acknowledged: aiEnabled,
+        terms_acknowledged_by: aiEnabled ? actor : null
+      }
+    }
+  };
+  await api(`/api/projects/${state.projectId}/config`, { method: "PUT", body: JSON.stringify(payload) });
+  document.getElementById("ai-key").value = "";
+  document.getElementById("setup-msg").textContent = "Configuration saved and recorded in Activity Log.";
+  await loadHome();
+  await loadAudit();
+}
+
+async function saveAndRun(noAi) {
+  await saveConfig();
+  const actor = document.getElementById("cfg-actor").value.trim() || "Operator";
+  const r = await api(`/api/projects/${state.projectId}/runs`, {
+    method: "POST", body: JSON.stringify({ no_ai: noAi, actor })
+  });
+  state.activeRunId = r.run_id;
+  showView("runs");
+  watchRun(r.run_id);
+}
+
+function watchRun(runId) {
+  document.getElementById("live-run-card").classList.remove("hidden");
+  document.getElementById("live-run-id").textContent = runId;
+  const es = new EventSource(`/api/runs/${runId}/events`);
+  es.onmessage = async (ev) => {
+    const data = JSON.parse(ev.data);
+    document.getElementById("live-progress-fill").style.width = `${data.percent}%`;
+    document.getElementById("live-stage-text").textContent = `[${data.stage}] ${data.message}`;
+    if (["completed", "failed", "cancelled"].includes(data.stage)) {
+      es.close();
+      await loadRuns();
+      await loadHome();
+      if (data.stage === "completed") {
+        await openCoverage(runId);
+      }
+    }
+  };
+}
+
+async function cancelActiveRun() {
+  if (!state.activeRunId) return;
+  await api(`/api/runs/${state.activeRunId}/cancel`, { method: "POST" });
+}
+
+async function openCoverage(runId) {
+  showView("runs");
+  const d = await api(`/api/projects/${state.projectId}/runs/${runId}/coverage`);
+  document.getElementById("coverage-card").classList.remove("hidden");
+  const v = d.verification;
+  document.getElementById("coverage-sig-meta").innerHTML =
+    `Run <code>${runId}</code> · Ed25519 Fingerprint: <code>${v.fingerprint}</code> · ` +
+    `<span class="badge ${v.valid ? 'ok' : 'err'}">${v.valid ? 'Tamper-Evident Signature Verified' : v.reason}</span>`;
+  document.getElementById("coverage-tbody").innerHTML = d.coverage.statement.systems.map(s => `
+    <tr>
+      <td><code>${s.system_id}</code></td><td>${s.logical_system}</td><td>${s.environment}</td>
+      <td><strong>${s.state}</strong></td>
+      <td>${s.read_only_verified === true ? 'Yes' : (s.read_only_verified === false ? 'Refused' : 'N/A')}</td>
+      <td>${s.tables_extracted}</td><td>${s.columns_extracted}</td><td>${s.error || ""}</td>
+    </tr>
+  `).join("");
+  const files = [
+    ["dossier.html", "HTML Dossier"],
+    ["dossier.pdf", "PDF Dossier"],
+    ["coverage_statement.json", "Coverage JSON (Signed)"],
+    ["coverage_statement.pdf", "Coverage PDF"],
+    ["cross_reference.json", "Cross-Reference JSON"],
+    ["cross_reference.csv", "Cross-Reference CSV"],
+    ["decision_queue.json", "Decision Queue JSON"],
+    ["decision_queue.csv", "Decision Queue CSV"]
+  ];
+  document.getElementById("artifact-links").innerHTML = files.map(([f, label]) =>
+    `<a class="btn btn-secondary" style="text-decoration:none;" href="/api/projects/${state.projectId}/runs/${runId}/artifacts/${f}" target="_blank">${label}</a>`
+  ).join("");
+}
+
+async function loadRuns() {
+  const d = await api(`/api/projects/${state.projectId}/runs`);
+  document.getElementById("runs-tbody").innerHTML = d.runs.map(r => `
+    <tr>
+      <td><code>${r.run_id}</code></td><td><strong>${r.status}</strong></td><td>${r.stage}</td>
+      <td>${r.ai_enabled ? `${r.ai_provider}/${r.ai_model}` : "No-AI (Deterministic)"}</td>
+      <td>${r.started_at}</td>
+      <td>
+        ${r.status === "completed" ? `<button class="btn btn-secondary" style="padding:0.2rem 0.5rem;" onclick="openCoverage('${r.run_id}')">Coverage &amp; Files</button>` : ""}
+        <button class="btn btn-secondary" style="padding:0.2rem 0.5rem;" onclick="rerun('${r.run_id}')">Rerun</button>
+      </td>
+    </tr>
+  `).join("");
+}
+
+async function rerun(runId) {
+  const r = await api(`/api/projects/${state.projectId}/runs/${runId}/rerun`, { method: "POST" });
+  state.activeRunId = r.run_id;
+  watchRun(r.run_id);
+}
+
+async function loadAudit() {
+  const [act, ai] = await Promise.all([
+    api(`/api/projects/${state.projectId}/activity`),
+    api(`/api/projects/${state.projectId}/ai-audit`)
+  ]);
+  document.getElementById("activity-tbody").innerHTML = act.entries.map(e => `
+    <tr><td>${e.timestamp}</td><td><strong>${e.actor}</strong></td><td><code>${e.action}</code></td><td><code>${JSON.stringify(e.details)}</code></td></tr>
+  `).join("");
+  document.getElementById("ai-audit-tbody").innerHTML = ai.entries.map(e => `
+    <tr><td>${e.timestamp}</td><td><code>${e.run_id}</code></td><td>${e.job_type}</td><td>${e.provider}/${e.model}</td><td>${e.redactions_applied}</td><td>${e.cached ? "Yes" : "No"}</td><td>${e.estimated_cost_usd}</td></tr>
+  `).join("");
+}
+
+async function loadKeys() {
+  const d = await api(`/api/projects/${state.projectId}/keys`);
+  document.getElementById("sec-fingerprint").textContent = d.active_fingerprint;
+  document.getElementById("keys-tbody").innerHTML = d.keys.map(k => `
+    <tr><td><code>${k.fingerprint}</code></td><td>${k.is_active ? '<span class="badge ok">Active</span>' : 'Archived'}</td><td>${k.created_at}</td><td>${k.rotated_at || "-"}</td></tr>
+  `).join("");
+}
+
+async function rotateKey() {
+  const actor = document.getElementById("rot-actor").value.trim() || "Operator";
+  await api(`/api/projects/${state.projectId}/keys/rotate`, { method: "POST", body: JSON.stringify({ actor }) });
+  await loadKeys();
+  await loadAudit();
+}
+
+boot();
+</script>
+</body>
+</html>

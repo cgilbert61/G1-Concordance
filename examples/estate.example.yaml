@@ -1,0 +1,55 @@
+# G1 Concordance — Example Estate Configuration (PLACEHOLDERS ONLY)
+# Never put plaintext passwords or API keys in this file.
+# Supply credentials via local encrypted secrets store (store:name) or runtime env (env:VAR).
+
+schema_version: "1.0.0"
+project_name: "Example Enterprise Estate"
+environment_class: "production"
+
+systems:
+  - system_id: "erp_prod"
+    logical_system: "erp"
+    environment: "production"
+    dialect: "postgres"
+    host: "erp-db.internal"
+    port: 5432
+    database: "erp"
+    username: "concordance_ro"
+    in_scope_schemas:
+      - "core"
+      - "billing"
+    secret_ref: "env:REPLACE_WITH_ERP_PG_PASSWORD"
+    owner: "ERP Data Team"
+
+  - system_id: "erp_test"
+    logical_system: "erp"
+    environment: "test"
+    dialect: "postgres"
+    host: "erp-test.internal"
+    port: 5432
+    database: "erp"
+    username: "concordance_ro"
+    in_scope_schemas:
+      - "core"
+    secret_ref: "env:REPLACE_WITH_ERP_TEST_PASSWORD"
+    owner: "ERP Data Team"
+
+  - system_id: "crm_prod"
+    logical_system: "crm"
+    environment: "production"
+    dialect: "postgres"
+    host: "crm-db.internal"
+    port: 5432
+    database: "crm"
+    username: "concordance_ro"
+    in_scope_schemas:
+      - "sales"
+    secret_ref: "store:crm_pg_password"
+    owner: "RevOps"
+
+ai:
+  enabled: false
+  provider: "gemini"
+  model: "gemini-2.5-flash"
+  max_cost_usd: 1.0
+  terms_acknowledged: false

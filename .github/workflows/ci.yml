@@ -1,0 +1,142 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  secret-scan:
+    name: Secret Scan (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITLEAKS_CONFIG: .gitleaks.toml
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  lint-and-unit:
+    name: Lint, Unit Tests & Ground-Truth Harness (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install package and dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Lint with Ruff
+        run: ruff check src tests
+      - name: Run unit tests
+        run: pytest tests/unit -v
+      - name: Run ground-truth precision/recall & No-AI determinism harness
+        run: |
+          if [ -d tests/ground_truth ]; then
+            pytest tests/ground_truth -v
+          fi
+
+  postgres-dialect-integration:
+    name: Postgres Dialect Pack (PostgreSQL ${{ matrix.pg-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        pg-version: ["15", "16"]
+    services:
+      postgres:
+        image: postgres:${{ matrix.pg-version }}
+        env:
+          POSTGRES_USER: pgadmin
+          POSTGRES_PASSWORD: ci_fixture_password
+          POSTGRES_DB: concordance_fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install package and dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Run live PostgreSQL dialect integration tests
+        env:
+          G1C_TEST_PG_ADMIN_DSN: postgresql://pgadmin:ci_fixture_password@localhost:5432/concordance_fixture
+        run: |
+          if [ -d tests/integration ]; then
+            pytest tests/integration/test_postgres_dialect.py -v -m integration
+          fi
+
+  mysql-dialect-integration:
+    name: MySQL Dialect Pack (MySQL 8.0)
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci_fixture_password
+          MYSQL_DATABASE: concordance_fixture
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci_fixture_password"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install package and dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Run live MySQL 8.0 dialect integration tests
+        env:
+          G1C_TEST_MYSQL_HOST: 127.0.0.1
+          G1C_TEST_MYSQL_PORT: "3306"
+          G1C_TEST_MYSQL_ROOT_PASSWORD: ci_fixture_password
+        run: pytest tests/integration/test_mysql_dialect.py -v -m integration
+
+  wheel-and-docker:
+    name: Build & Verify Wheel + Docker Image
+    runs-on: ubuntu-latest
+    needs: [secret-scan, lint-and-unit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build sdist and wheel
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build
+      - name: Verify wheel in isolated environment
+        run: |
+          if [ -f scripts/verify_wheel.py ]; then
+            python scripts/verify_wheel.py
+          fi
+      - name: Build Docker image from public source
+        run: |
+          if [ -f Dockerfile ]; then
+            docker build -t g1-concordance:ci .
+          fi

@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://g1163rt.ai/schemas/concordance/estate_config.v1.json",
+  "title": "G1 Concordance Estate Configuration v1.0.0",
+  "type": "object",
+  "required": ["schema_version", "project_name", "environment_class", "systems"],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "project_name": { "type": "string", "minLength": 1 },
+    "environment_class": {
+      "type": "string",
+      "enum": ["production", "test", "development", "sandbox"],
+      "default": "production"
+    },
+    "systems": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["system_id", "logical_system", "environment", "dialect"],
+        "properties": {
+          "system_id": { "type": "string", "minLength": 1 },
+          "logical_system": { "type": "string", "minLength": 1 },
+          "environment": {
+            "type": "string",
+            "enum": ["production", "test", "development", "sandbox"]
+          },
+          "dialect": {
+            "type": "string",
+            "enum": [
+              "postgres",
+              "mysql",
+              "mssql",
+              "oracle",
+              "snowflake",
+              "bigquery",
+              "databricks",
+              "salesforce",
+              "servicenow",
+              "sap",
+              "workday",
+              "netsuite",
+              "purview",
+              "collibra",
+              "datahub",
+              "openmetadata",
+              "synthetic"
+            ]
+          },
+          "host": { "type": "string" },
+          "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+          "database": { "type": "string" },
+          "in_scope_schemas": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "secret_ref": { "type": "string" },
+          "owner": { "type": "string" },
+          "read_only_override": {
+            "type": "object",
+            "required": ["approved_by", "reason"],
+            "properties": {
+              "approved_by": { "type": "string", "minLength": 1 },
+              "reason": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
+    }
+  }
+}

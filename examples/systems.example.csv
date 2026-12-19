@@ -1,0 +1,4 @@
+system_id,logical_system,environment,dialect,host,port,database,username,in_scope_schemas,secret_ref,owner
+erp_prod,erp,production,postgres,erp-db.internal,5432,erp,concordance_ro,"core,billing",env:REPLACE_WITH_ERP_PG_PASSWORD,ERP Data Team
+erp_test,erp,test,postgres,erp-test.internal,5432,erp,concordance_ro,core,env:REPLACE_WITH_ERP_TEST_PASSWORD,ERP Data Team
+crm_prod,crm,production,postgres,crm-db.internal,5432,crm,concordance_ro,sales,store:crm_pg_password,RevOps

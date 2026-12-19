@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://g1163rt.ai/schemas/concordance/coverage_statement.v1.json",
+  "title": "G1 Concordance Signed Coverage Statement v1.0.0",
+  "type": "object",
+  "required": ["schema_version", "statement", "signature"],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "statement": {
+      "type": "object",
+      "required": [
+        "run_provenance",
+        "project_id",
+        "environment_class",
+        "systems",
+        "environment_copies",
+        "profiled_systems",
+        "ai_contribution"
+      ],
+      "properties": {
+        "run_provenance": { "type": "object" },
+        "project_id": { "type": "string" },
+        "environment_class": { "type": "string" },
+        "systems": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["system_id", "logical_system", "environment", "state"],
+            "properties": {
+              "system_id": { "type": "string" },
+              "logical_system": { "type": "string" },
+              "environment": { "type": "string" },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "scanned",
+                  "found_but_not_read",
+                  "declared_but_not_reached",
+                  "never_declared"
+                ]
+              },
+              "in_scope_schemas": { "type": "array", "items": { "type": "string" } },
+              "read_only_verified": { "type": ["boolean", "null"] },
+              "read_only_override_by": { "type": ["string", "null"] },
+              "error": { "type": ["string", "null"] },
+              "tables_extracted": { "type": "integer", "minimum": 0 },
+              "columns_extracted": { "type": "integer", "minimum": 0 }
+            }
+          }
+        },
+        "environment_copies": { "type": "array", "items": { "type": "object" } },
+        "profiled_systems": { "type": "array", "items": { "type": "string" } },
+        "behavior_windows": { "type": "array", "items": { "type": "object" } },
+        "ai_contribution": { "type": "object" }
+      }
+    },
+    "signature": {
+      "type": "object",
+      "required": [
+        "algorithm",
+        "canonicalization",
+        "key_fingerprint",
+        "public_key_pem",
+        "signature_b64"
+      ],
+      "properties": {
+        "algorithm": { "const": "Ed25519" },
+        "canonicalization": { "const": "RFC8785-JCS" },
+        "key_fingerprint": { "type": "string" },
+        "public_key_pem": { "type": "string" },
+        "signature_b64": { "type": "string" }
+      }
+    }
+  }
+}

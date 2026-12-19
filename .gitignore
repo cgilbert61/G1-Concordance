@@ -1,0 +1,45 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Testing & linting
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Local runtime config, secrets, signing keys, and project data (NEVER commit)
+.env
+.env.local
+.env.*.local
+*.local.yaml
+*.local.yml
+*.local.json
+secrets.enc
+*.key
+*.pem
+.concordance/
+data/
+runs/
+output/
+*.duckdb
+*.duckdb.wal
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
