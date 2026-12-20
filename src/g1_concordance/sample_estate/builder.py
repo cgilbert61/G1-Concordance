@@ -88,7 +88,7 @@ _CRM_CATALOG = {
     ]
 }
 
-_BILLING_CATALOG = {
+_LEDGER_CATALOG = {
     "tables": [
         {
             "schema": "fin",
@@ -119,11 +119,11 @@ def materialize_sample_estate(target_dir: Path) -> EstateConfig:
     target_dir.mkdir(parents=True, exist_ok=True)
     erp_path = target_dir / "erp_prod.json"
     crm_path = target_dir / "crm_prod.json"
-    billing_path = target_dir / "billing_prod.json"
+    ledger_path = target_dir / "billing_prod.json"
 
     erp_path.write_text(json.dumps(_ERP_CATALOG, indent=2), encoding="utf-8")
     crm_path.write_text(json.dumps(_CRM_CATALOG, indent=2), encoding="utf-8")
-    billing_path.write_text(json.dumps(_BILLING_CATALOG, indent=2), encoding="utf-8")
+    ledger_path.write_text(json.dumps(_LEDGER_CATALOG, indent=2), encoding="utf-8")
 
     return EstateConfig(
         project_name="Sample Enterprise Estate",
@@ -163,7 +163,7 @@ def materialize_sample_estate(target_dir: Path) -> EstateConfig:
                 dialect="synthetic",
                 in_scope_schemas=["fin"],
                 owner="Billing Platform",
-                synthetic_catalog_path=str(billing_path),
+                synthetic_catalog_path=str(ledger_path),
             ),
         ],
     )

@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import re
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -42,6 +44,26 @@ from g1_concordance.security import ConsoleAuthManager, verify_coverage_statemen
 SESSION_COOKIE = "g1c_session"
 TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+_SAFE_ID_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$")
+
+
+def _safe_id(value: str, label: str = "id") -> str:
+    clean = value.strip()
+    if not clean or not _SAFE_ID_RE.match(clean) or ".." in clean:
+        raise HTTPException(status_code=400, detail=f"Invalid {label}")
+    return clean
+
+
+def _safe_subpath(base_dir: Path, *segments: str) -> Path:
+    """Resolve child path under base_dir using os.path.normpath + startswith barrier."""
+    base_real = os.path.realpath(str(base_dir))
+    for seg in segments:
+        if not seg or not _SAFE_ID_RE.match(seg) or ".." in seg:
+            raise HTTPException(status_code=400, detail="Invalid path segment")
+    fullpath = os.path.normpath(os.path.join(base_real, *segments))
+    if not fullpath.startswith(base_real + os.sep):
+        raise HTTPException(status_code=400, detail="Path traversal blocked")
+    return Path(fullpath)
 
 
 class AuthSetupRequest(BaseModel):
@@ -566,9 +588,9 @@ def create_app(data_dir: Path | str = ".concordance") -> FastAPI:
 
     @app.get("/api/projects/{project_id}/runs/{run_id}/coverage", dependencies=[Depends(_require_auth)])
     def get_coverage(project_id: str, run_id: str) -> dict[str, Any]:
-        proj = concordance.open_project(project_id)
+        proj = concordance.open_project(_safe_id(project_id, "project_id"))
         try:
-            cov_path = proj.runs_dir / run_id / "coverage_statement.json"
+            cov_path = _safe_subpath(proj.runs_dir, _safe_id(run_id, "run_id"), "coverage_statement.json")
             if not cov_path.exists():
                 raise HTTPException(status_code=404, detail="Coverage statement not found")
             doc = json.loads(cov_path.read_text(encoding="utf-8"))
@@ -608,9 +630,9 @@ def create_app(data_dir: Path | str = ".concordance") -> FastAPI:
         }
         if filename not in allowed:
             raise HTTPException(status_code=400, detail="Unsupported artifact name")
-        proj = concordance.open_project(project_id)
+        proj = concordance.open_project(_safe_id(project_id, "project_id"))
         try:
-            path = proj.runs_dir / run_id / filename
+            path = _safe_subpath(proj.runs_dir, _safe_id(run_id, "run_id"), filename)
             if not path.exists():
                 raise HTTPException(status_code=404, detail="Artifact not found")
             return FileResponse(path, filename=filename)
@@ -627,13 +649,14 @@ def create_app(data_dir: Path | str = ".concordance") -> FastAPI:
         req: ExportBuildPackRequest | None = None,
     ) -> FileResponse:
         actor = (req.actor if req is not None else "Operator").strip() or "Operator"
-        proj = concordance.open_project(project_id)
+        safe_rid = _safe_id(run_id, "run_id")
+        proj = concordance.open_project(_safe_id(project_id, "project_id"))
         try:
-            run_rec = proj.graph.get_run(run_id)
+            run_rec = proj.graph.get_run(safe_rid)
             if not run_rec:
                 raise HTTPException(status_code=404, detail="Run not found")
-            dest_zip = proj.runs_dir / run_id / f"ontology_build_pack_{run_id}.zip"
-            proj.export_build_pack(run_id, dest_zip, actor=actor, as_zip=True)
+            dest_zip = _safe_subpath(proj.runs_dir, safe_rid, f"ontology_build_pack_{safe_rid}.zip")
+            proj.export_build_pack(safe_rid, dest_zip, actor=actor, as_zip=True)
             return FileResponse(
                 dest_zip,
                 filename=dest_zip.name,
@@ -744,10 +767,11 @@ def create_app(data_dir: Path | str = ".concordance") -> FastAPI:
 
     @app.post("/api/projects/{project_id}/runs/{run_id}/packets/export", dependencies=[Depends(_require_auth)])
     def export_packets(project_id: str, run_id: str) -> dict[str, Any]:
-        proj = concordance.open_project(project_id)
+        safe_rid = _safe_id(run_id, "run_id")
+        proj = concordance.open_project(_safe_id(project_id, "project_id"))
         try:
-            pkt_dir = proj.runs_dir / run_id / "decision_packets"
-            written = proj.decisions.export_owner_packets(run_id, pkt_dir)
+            pkt_dir = _safe_subpath(proj.runs_dir, safe_rid, "decision_packets")
+            written = proj.decisions.export_owner_packets(safe_rid, pkt_dir)
             packets = [
                 json.loads(path.read_text(encoding="utf-8"))
                 for path in written.values()
@@ -821,9 +845,10 @@ def create_app(data_dir: Path | str = ".concordance") -> FastAPI:
 
     @app.get("/api/projects/{project_id}/export-bundle", dependencies=[Depends(_require_auth)])
     def export_bundle(project_id: str, actor: str = "Operator") -> dict[str, Any]:
-        proj = concordance.open_project(project_id)
+        safe_pid = _safe_id(project_id, "project_id")
+        proj = concordance.open_project(safe_pid)
         try:
-            tmp_bundle = proj.project_dir / f"{project_id}.g1c.json"
+            tmp_bundle = _safe_subpath(proj.project_dir, f"{safe_pid}.g1c.json")
             export_project_bundle(proj, tmp_bundle, actor=actor)
             return dict(json.loads(tmp_bundle.read_text(encoding="utf-8")))
         finally:

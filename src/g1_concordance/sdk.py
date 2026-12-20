@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import re
 import threading
 import uuid
 from collections.abc import Callable
@@ -81,6 +83,19 @@ from g1_concordance.storage import DuckDBGraphStore
 
 SCANNER_VERSION = "0.1.0"
 ProgressCallback = Callable[[str, str, int], None]
+_SAFE_SEGMENT_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$")
+
+
+def _safe_child_path(base_dir: Path, *segments: str) -> Path:
+    """Join untrusted path segments under base_dir with strict traversal prevention."""
+    base_real = os.path.realpath(str(base_dir))
+    for seg in segments:
+        if not seg or not _SAFE_SEGMENT_RE.match(seg) or ".." in seg:
+            raise ValueError(f"Invalid path segment: {seg!r}")
+    fullpath = os.path.normpath(os.path.join(base_real, *segments))
+    if not fullpath.startswith(base_real + os.sep):
+        raise ValueError(f"Path traversal blocked outside {base_real}")
+    return Path(fullpath)
 
 
 @dataclass
@@ -799,7 +814,7 @@ class Project:
 
     def export_run(self, run_id: str, target_dir: Path) -> dict[str, Path]:
         """Copy or materialize standalone artifacts for a completed run."""
-        src_dir = self.runs_dir / run_id
+        src_dir = _safe_child_path(self.runs_dir, run_id)
         if not src_dir.exists():
             raise FileNotFoundError(f"Artifacts for run '{run_id}' not found in {src_dir}")
         target_dir.mkdir(parents=True, exist_ok=True)
@@ -827,7 +842,7 @@ class Project:
         """
         cfg = self.load_config()
         estate_name = cfg.project_name if cfg else self.project_id
-        cov_path = self.runs_dir / run_id / "coverage_statement.json"
+        cov_path = _safe_child_path(self.runs_dir, run_id, "coverage_statement.json")
         res = export_ontology_build_pack(
             self.store,
             project_id=self.project_id,
@@ -872,9 +887,10 @@ class Concordance:
 
     def open_project(self, project_id: str) -> Project:
         clean_id = project_id.strip().lower().replace(" ", "_")
-        if not clean_id:
-            raise ValueError("project_id cannot be empty")
-        return Project(clean_id, self.projects_root / clean_id)
+        if not clean_id or not _SAFE_SEGMENT_RE.match(clean_id) or ".." in clean_id:
+            raise ValueError(f"Invalid project_id: {project_id!r}")
+        project_dir = _safe_child_path(self.projects_root, clean_id)
+        return Project(clean_id, project_dir)
 
     def create_project(self, project_id: str, config: EstateConfig, *, actor: str) -> Project:
         proj = self.open_project(project_id)
