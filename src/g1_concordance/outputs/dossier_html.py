@@ -75,12 +75,15 @@ _DOSSIER_HTML_TEMPLATE = Template(
   <div class="card"><div class="label">Decision Queue Conflicts</div><div class="value">{{ conflicts | length }}</div></div>
   <div class="card"><div class="label">Orphan Tables</div><div class="value">{{ orphan_datasets | length }}</div></div>
   <div class="card"><div class="label">Orphan Columns</div><div class="value">{{ orphan_fields | length }}</div></div>
+  <div class="card"><div class="label">Single-Occurrence</div><div class="value">{{ single_occurrence_findings | length }}</div></div>
   <div class="card"><div class="label">Boilerplate Columns</div><div class="value">{{ boilerplate_fields | length }}</div></div>
 </div>
 
 <h2>1. Coverage Summary</h2>
 <p class="meta">
-  Signed Coverage Fingerprint (Ed25519 / RFC 8785 JCS): <code>{{ coverage.signature.key_fingerprint }}</code>
+  Signature Mode: <strong>{% if coverage.signature.mldsa65_key_fingerprint %}dual-signed (Ed25519 + ML-DSA-65){% else %}single-signed (Ed25519){% endif %}</strong> &middot;
+  Ed25519 Fingerprint (RFC 8785 JCS): <code>{{ coverage.signature.key_fingerprint }}</code>{% if coverage.signature.mldsa65_key_fingerprint %}<br/>
+  ML-DSA-65 (FIPS 204) Fingerprint: <code>{{ coverage.signature.mldsa65_key_fingerprint }}</code>{% endif %}
 </p>
 <table>
   <thead>
@@ -187,8 +190,23 @@ _DOSSIER_HTML_TEMPLATE = Template(
 <p class="meta">No orphan columns.</p>
 {% endif %}
 
-<h2>5. Boilerplate Columns (Excluded from Business-Concept Clustering)</h2>
-<p class="meta">Total boilerplate structural/audit columns labeled and excluded: <strong>{{ boilerplate_fields | length }}</strong>.</p>
+<h2>5. Single-Occurrence Watchlist (<code>present-once / drift-cannot-be-assessed</code>)</h2>
+{% if single_occurrence_findings %}
+<p class="meta">Tables and non-boilerplate columns whose normalized name token occurs in exactly one place in the scanned estate ({{ single_occurrence_findings | length }} finding(s)).</p>
+<table>
+  <thead><tr><th>Kind</th><th>Token</th><th>Location</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for item in single_occurrence_findings[:500] %}
+    <tr><td>{{ item.kind }}</td><td><code>{{ item.token }}</code></td><td><code>{{ item.location }}</code></td><td>{{ item.status }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="meta">No single-occurrence findings.</p>
+{% endif %}
+
+<h2>6. Boilerplate Columns (Classified &amp; Excluded from Business-Concept Clustering)</h2>
+<p class="meta">Total boilerplate structural/audit columns classified and excluded: <strong>{{ boilerplate_fields | length }}</strong>.</p>
 
 <footer>
   G1 Concordance v{{ provenance.scanner_version }} &middot; G1163RT Security Labs &middot; ops@g1163rt.ai &middot; Apache License 2.0 (as-is)
@@ -209,6 +227,7 @@ def render_dossier_html(
     orphan_datasets: list[DatasetRecord],
     orphan_fields: list[FieldRecord],
     boilerplate_fields: list[FieldRecord],
+    single_occurrence_findings: list[dict[str, object]] | None = None,
 ) -> Path:
     """Render the self-contained HTML reconciliation dossier."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -223,6 +242,7 @@ def render_dossier_html(
         orphan_datasets=orphan_datasets,
         orphan_fields=orphan_fields,
         boilerplate_fields=boilerplate_fields,
+        single_occurrence_findings=single_occurrence_findings or [],
     )
     output_path.write_text(html, encoding="utf-8")
     return output_path

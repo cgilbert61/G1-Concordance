@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [0.1.0] - 2026-12-19
 
+### Added — Dual-Signing (Ed25519 + ML-DSA-65) & Hardening
+- **Dual-signing (Ed25519 + ML-DSA-65 / FIPS 204)** via `dilithium-py` over the single shared RFC 8785 (JCS) signing path (`sign_canonical_payload` / `verify_canonical_envelope`), covering both Coverage Statements and Ontology Build Pack manifests (`schema_version: "1.1.0"`). Verification reports `dual-signed (Ed25519 + ML-DSA-65)` only when both signatures verify; pre-change Ed25519-only envelopes remain verifiable as `single-signed`.
+- **Single-Occurrence Watchlist (§9)**: Emits `single_occurrence.json` / `single_occurrence.csv` and HTML/PDF dossier sections listing every table name and non-boilerplate column token occurring once in the scanned estate (`present-once / drift-cannot-be-assessed`), surfaced on Estate Home.
+- **Enforced Provider-Terms Fence**: Removed Console auto-acknowledgement; AI execution is blocked unless an explicit named, timestamped, provider-matched acknowledgement is recorded.
+- **End-to-End AI Cost Controls**: Wired pre-run `estimate_scan_cost` confirmation in CLI and Console, and upgraded `AIController._budget_allows` to a hard pre-call cap across all 5 AI jobs.
+- **Live PostgreSQL Profiling & Catalog Fingerprinting**: Wired `compute_postgres_profile_sketches` and `pg_catalog` fingerprinting into `PostgresDialectPack` and `Project.run_scan` for live PostgreSQL profiling and incremental rescan (other dialects run full catalog extraction).
+- **Code-Set Sanitization & Boilerplate Pattern Classes**: Routed `batch.codesets` through `MetadataSanitizer` with event logging; added configurable boilerplate suffix/exact classes (`_at`, `_ts`, `_timestamp`, `_seq`, `timestamp`).
+
 ### Added — Ontology Build Pack
 - Shared Ed25519 + RFC 8785 (JCS) canonical signing and verification path (`sign_canonical_payload`, `verify_canonical_envelope`) used by both Coverage Statements and Ontology Build Pack manifests.
 - Decided-only Ontology Build Pack export (`Project.export_build_pack`, `g1-concordance export-build-pack`, Console `POST /api/projects/{id}/runs/{run_id}/build-pack` and **Export Build Pack** button): exports `objects.json`, `properties.json`, `links.json`, `candidates.json`, `decisions.json`, offline Light Mode `mapping_workbook.csv` / `mapping_workbook.html`, and Ed25519 + JCS signed `manifest.json` strictly from stored DuckDB run data (zero rescanning, zero extractor calls).

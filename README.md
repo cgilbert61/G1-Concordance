@@ -7,8 +7,8 @@
 [![CI](https://github.com/G1163RT-Security-Labs/G1-Concordance/actions/workflows/ci.yml/badge.svg)](https://github.com/G1163RT-Security-Labs/G1-Concordance/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-informational.svg)](pyproject.toml)
-[![Signing](https://img.shields.io/badge/coverage%20signature-Ed25519%20%2B%20RFC%208785%20JCS-success.svg)](SECURITY.md)
-[![Scale Verified](https://img.shields.io/badge/No--AI%20scale-50k%20tables%20%2F%202M%20cols%20in%2020.4s-success.svg)](benchmarks/scale_benchmark.py)
+[![Signing](https://img.shields.io/badge/signing-dual--signed%20(Ed25519%20%2B%20ML--DSA--65)-success.svg)](SECURITY.md)
+[![Scale Verified](https://img.shields.io/badge/No--AI%20synthetic%20scale-50k%20tables%20%2F%202M%20cols%20in%2020.4s-success.svg)](benchmarks/scale_benchmark.py)
 [![Community Profile](https://img.shields.io/badge/community%20standards-100%25%20green-success.svg)](CONTRIBUTING.md)
 
 **Enterprise Reconciliation Scanner (`v0.1.0`) — G1163RT Security Labs.**
@@ -21,17 +21,17 @@ G1 Concordance scans the metadata of an enterprise's declared systems, reconcile
 > - **Does not generate an ontology** (Concordance **exports an ontology build pack from decided concepts** — static files for downstream ontology teams to review and load; it never generates or auto-pushes an ontology).
 > - **Does not issue a readiness score** (concept scores are evidence-bearing match scores, not grades of the enterprise).
 > - **Does not scan undeclared systems** (declared scope only; run Concordance inside the network boundary of the estate it scans).
-> - **Tamper-evident coverage signatures**: Coverage statements are signed with a local Ed25519 keypair over RFC 8785 (JCS) canonical JSON with the public key embedded. Verification proves a statement is **tamper-evident** against that key, and **identity-authenticated** only for a verifier who already trusts the fingerprint.
+> - **Tamper-evident dual-signed statements**: Coverage statements and Ontology Build Pack manifests are **dual-signed (Ed25519 + ML-DSA-65)** over RFC 8785 (JCS) canonical JSON with both public keys embedded. Verification proves a document is **tamper-evident** against those keys, and **identity-authenticated** only for a verifier who already trusts the fingerprint. Pre-change Ed25519-only documents remain verifiable as `single-signed`.
 
 ---
 
 ## Core Architecture (Phases 1–4 Complete)
 
 1. **Discovery, Dialects, SaaS & Catalog Ingest (`src/g1_concordance/discovery/`, `extraction/`)** — Declared-config, cloud control-plane (AWS/GCP/Azure), and declared-CIDR port fingerprinting; streaming catalog packs for PostgreSQL, MySQL, SQL Server, Oracle, Snowflake, BigQuery, and Databricks with catalog-only read-only enforcement (zero trial writes); SaaS describe connectors (Salesforce, ServiceNow, SAP SQL+RFC, Workday, NetSuite); existing-catalog ingest (Purview, Collibra); and thin DataHub / OpenMetadata adapters.
-2. **Behavior Layer, Profiling Sketches, Sanitization & Normalization (`behavior/`, `profiling/`, `sanitization/`, `normalization/`)** — Query-history & ETL join parsing with retention windows recorded in the coverage statement; per-system opt-in in-DB MinHash profiling sketches (records never move); free-text-only PII/credential redaction (never mutates structural identifiers); stable DataHub/OpenMetadata-aligned URNs, two-tier Entity/Attribute model, and boilerplate exclusion.
+2. **Behavior Layer, Profiling Sketches, Sanitization & Normalization (`behavior/`, `profiling/`, `sanitization/`, `normalization/`)** — Query-history & ETL join parsing with retention windows recorded in the coverage statement; per-system opt-in in-DB MinHash profiling sketches wired for PostgreSQL and synthetic catalogs (records never move); free-text-only PII/credential redaction across datasets, fields, constraints, and code sets (never mutates structural identifiers); stable DataHub/OpenMetadata-aligned URNs, two-tier Entity/Attribute model, and configurable boilerplate pattern classes.
 3. **Matching, Cohesion Clustering, Conflicts & Retraining (`matching/`, `decisions/`)** — Vectorized blocking, deterministic pairwise scoring (name, type, key, context, join graph, embeddings, value overlap), **cohesion-enforced clustering** (strictly no naive connected components), mechanical conflicts, blast-radius ranking, attributed Decision Records, per-owner Decision Packets with `DECISION_COLLISION` handling, and explicit logged per-estate scorer retraining.
-4. **Pluggable 5-Job AI Layer (`ai/`)** — All 5 jobs wired (abbreviation expansion, embeddings, stored-procedure reading, definition drafting, conflict-question drafting) behind `AIProviderAdapter` with Google Gemini reference adapter on deduplicated vocabulary, deterministic byte-for-byte **No-AI mode**, provider-terms warning, local AI audit log, result caching, and per-scan cost caps.
-5. **Versioned Outputs, Ontology Build Pack, Security, Portability & Console GUI (`outputs/`, `security/`, `activity/`, `console/`, `project_bundle.py`, `cli.py`, `sdk.py`)** — HTML + pure-Python ReportLab PDF dossier (with Named Orphan Report), versioned (`1.0.0`) JSON/CSV cross-reference & decision queue, RFC 8785 JCS + Ed25519 signed coverage statement (+ PDF), **decided-only signed Ontology Build Pack** (canonical Foundry-reference field shape plus static renderings rendered in the vocabulary of Microsoft Fabric IQ and Databricks Unity Catalog / Genie), AES-256-GCM encrypted local secrets store, Activity Log, portable project export/import (never credentials), estate-wide search, incremental rescan, Python SDK, CLI, and authenticated localhost Setup & Review Console GUI.
+4. **Pluggable 5-Job AI Layer (`ai/`)** — All 5 jobs wired (abbreviation expansion, embeddings, stored-procedure reading, definition drafting, conflict-question drafting) behind `AIProviderAdapter` with Google Gemini reference adapter on deduplicated vocabulary, deterministic byte-for-byte **No-AI mode**, enforced explicit provider-terms acknowledgement fence, pre-run cost estimation, hard pre-call `max_cost_usd` cap, local AI audit log, and result caching.
+5. **Versioned Outputs, Ontology Build Pack, Security, Portability & Console GUI (`outputs/`, `security/`, `activity/`, `console/`, `project_bundle.py`, `cli.py`, `sdk.py`)** — HTML + pure-Python ReportLab PDF dossier (with Named Orphan Report and Single-Occurrence Watchlist labeled `present-once / drift-cannot-be-assessed`), versioned (`1.0.0`) JSON/CSV cross-reference, decision queue & single-occurrence reports, **dual-signed (Ed25519 + ML-DSA-65)** RFC 8785 JCS coverage statement (+ PDF) and **decided-only Ontology Build Pack** (canonical Foundry-reference field shape plus static renderings rendered in the vocabulary of Microsoft Fabric IQ and Databricks Unity Catalog / Genie), AES-256-GCM encrypted local secrets store, Activity Log, portable project export/import (never credentials), estate-wide search, catalog-fingerprint incremental rescan (PostgreSQL and synthetic catalogs), Python SDK, CLI, and authenticated localhost Setup & Review Console GUI.
 
 ---
 
@@ -97,9 +97,9 @@ The local Console runs on `127.0.0.1:8765` (offline-capable, Light Mode, zero ex
 
 ---
 
-## Empirical Scale Benchmark (Phase 1 Acceptance)
+## Empirical Scale Benchmark (Synthetic-Fixture Result — Phase 1 Acceptance)
 
-Measured via `python benchmarks/scale_benchmark.py --tables 50000 --columns 2000000 --no-ai` in deterministic No-AI mode on embedded DuckDB:
+Measured on a **synthetic fixture** via `python benchmarks/scale_benchmark.py --tables 50000 --columns 2000000 --no-ai` in deterministic No-AI mode on embedded DuckDB (synthetic-fixture result, not a live production database benchmark):
 
 | Metric | Empirical Result |
 | :--- | :--- |
@@ -119,6 +119,7 @@ Measured via `python benchmarks/scale_benchmark.py --tables 50000 --columns 2000
 | `pydantic` | MIT | Typed domain models & config validation |
 | `psycopg` | LGPL-3.0 | Native PostgreSQL v3 streaming catalog driver |
 | `cryptography` | Apache-2.0 / BSD | Ed25519 signing, AES-256-GCM secrets store, Scrypt KDF |
+| `dilithium-py` | MIT | ML-DSA-65 (FIPS 204) dual-signing over RFC 8785 JCS |
 | `reportlab` | BSD | Pure-Python PDF generation (Dossier & Coverage Statement) |
 | `fastapi` / `uvicorn` | MIT / BSD | Local Setup Console web server & SSE progress |
 | `jinja2` | BSD | Self-contained HTML Reconciliation Dossier rendering |

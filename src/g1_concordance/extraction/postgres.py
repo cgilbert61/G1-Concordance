@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Iterator
 from typing import Any
 
@@ -14,6 +15,7 @@ from g1_concordance.models import (
     DatasetRecord,
     FieldRecord,
     LineageEdge,
+    ProfileSketchRecord,
     SystemConfig,
     urn_codeset,
     urn_dataset,
@@ -27,6 +29,7 @@ from g1_concordance.plugins import (
     ReadOnlyCheckResult,
     register_dialect,
 )
+from g1_concordance.profiling import compute_postgres_profile_sketches
 
 # Catalog-only privilege queries (NEVER executes a trial write)
 _SQL_ROLE_FLAGS = """
@@ -211,6 +214,48 @@ class PostgresDialectPack(DialectPack):
         with open_reachability_endpoint(system) as (host, port):
             with _connect_readonly(system, host, port, password) as conn:
                 return verify_postgres_read_only_catalog(conn, system.in_scope_schemas)
+
+    def compute_catalog_fingerprint(
+        self, system: SystemConfig, password: str | None = None
+    ) -> str | None:
+        """Compute a lightweight SHA-256 fingerprint of in-scope tables/columns from pg_catalog."""
+        schemas = [s for s in system.in_scope_schemas if s]
+        if not schemas:
+            return None
+        with open_reachability_endpoint(system) as (host, port):
+            with _connect_readonly(system, host, port, password) as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        SELECT n.nspname, c.relname, c.relkind, a.attname,
+                               pg_catalog.format_type(a.atttypid, a.atttypmod), a.attnotnull
+                        FROM pg_catalog.pg_class c
+                        JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+                        LEFT JOIN pg_catalog.pg_attribute a
+                          ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+                        WHERE n.nspname = ANY(%s)
+                          AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
+                        ORDER BY n.nspname, c.relname, a.attnum
+                        """,
+                        (schemas,),
+                    )
+                    rows = cur.fetchall()
+        digest = hashlib.sha256()
+        for row in rows:
+            digest.update("|".join("" if v is None else str(v) for v in row).encode("utf-8"))
+            digest.update(b"\n")
+        return digest.hexdigest()
+
+    def profile_fields(
+        self,
+        system: SystemConfig,
+        fields: list[FieldRecord],
+        password: str | None = None,
+    ) -> list[ProfileSketchRecord]:
+        """Execute in-database profiling sketches over a read-only PostgreSQL connection."""
+        with open_reachability_endpoint(system) as (host, port):
+            with _connect_readonly(system, host, port, password) as conn:
+                return compute_postgres_profile_sketches(conn, system, fields)
 
     def extract_chunks(
         self, system: SystemConfig, password: str | None = None

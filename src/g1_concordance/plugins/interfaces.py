@@ -54,6 +54,12 @@ class DialectPack(ABC):
     ) -> Iterator[ExtractionBatch]:
         """Stream normalized catalog batches for declared in-scope schemas."""
 
+    def compute_catalog_fingerprint(
+        self, system: SystemConfig, password: str | None = None
+    ) -> str | None:
+        """Optional lightweight catalog fingerprint for incremental rescan (None if unsupported)."""
+        return None
+
 
 class SaaSConnector(ABC):
     """Plugin interface for SaaS REST describe connectors (Phase 3)."""

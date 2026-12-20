@@ -183,11 +183,24 @@ def normalize_pg_type(raw_type: str, has_enum: bool = False) -> CanonicalType:
 
 
 def is_boilerplate_column(column_name: str, matching_config: MatchingConfig) -> bool:
-    """Classify high-frequency structural/audit columns as boilerplate by default."""
+    """Classify high-frequency structural/audit columns as boilerplate by default.
+
+    Matches:
+    1. Exact configured names (`boilerplate_columns` and `boilerplate_exact_patterns`, e.g. `timestamp`)
+    2. Configurable audit-timestamp and sequence suffix classes (`boilerplate_suffixes`, e.g. `_at`, `_ts`, `_timestamp`, `_seq`)
+    3. Common boolean audit flags (`is_active`, `is_deleted`, `is_enabled`, `is_archived`, `active_flag`, `deleted_flag`)
+    """
     norm = column_name.strip().lower()
     boilerplate_set = {c.strip().lower() for c in matching_config.boilerplate_columns}
     if norm in boilerplate_set:
         return True
+    exact_patterns = {p.strip().lower() for p in matching_config.boilerplate_exact_patterns}
+    if norm in exact_patterns:
+        return True
+    for suffix in matching_config.boilerplate_suffixes:
+        s = suffix.strip().lower()
+        if s and len(norm) > len(s) and norm.endswith(s):
+            return True
     if norm.endswith("_flag") or norm.startswith("is_") or norm.startswith("has_"):
         if norm in {"is_active", "is_deleted", "is_enabled", "is_archived", "active_flag", "deleted_flag"}:
             return True

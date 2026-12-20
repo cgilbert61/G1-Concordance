@@ -20,7 +20,11 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from g1_concordance.ai import AVAILABLE_GEMINI_MODELS, PROVIDER_TERMS_NOTICES
+from g1_concordance.ai import (
+    AVAILABLE_GEMINI_MODELS,
+    PROVIDER_TERMS_NOTICES,
+    has_valid_terms_acknowledgement,
+)
 from g1_concordance.config import parse_systems_csv
 from g1_concordance.models import (
     DecisionVerdict,
@@ -281,6 +285,7 @@ def create_app(data_dir: Path | str = ".concordance") -> FastAPI:
                 "environment_class": cfg.environment_class.value if cfg else "production",
                 "configured_systems": len(cfg.systems) if cfg else 0,
                 "signing_fingerprint": proj.keypair.fingerprint,
+                "mldsa65_fingerprint": proj.keypair.mldsa65_fingerprint,
                 "latest_run": latest,
                 "run_count": len(runs),
                 "systems_scanned": 0,
@@ -288,6 +293,7 @@ def create_app(data_dir: Path | str = ".concordance") -> FastAPI:
                 "concepts_found": 0,
                 "conflicts_open": 0,
                 "conflicts_decided": len([d for d in decisions if not d.reopened]),
+                "single_occurrence_count": 0,
                 "coverage_percent": 0.0,
             }
             if latest:
@@ -302,6 +308,10 @@ def create_app(data_dir: Path | str = ".concordance") -> FastAPI:
                 summary["concepts_found"] = len(concepts)
                 summary["conflicts_open"] = len(conflicts)
                 summary["coverage_percent"] = round((scanned / total) * 100.0, 1) if total else 0.0
+                so_path = proj.runs_dir / rid / "single_occurrence.json"
+                if so_path.exists():
+                    so_doc = json.loads(so_path.read_text(encoding="utf-8"))
+                    summary["single_occurrence_count"] = len(so_doc.get("findings", []))
             return summary
         finally:
             proj.close()
@@ -326,6 +336,18 @@ def create_app(data_dir: Path | str = ".concordance") -> FastAPI:
 
     @app.put("/api/projects/{project_id}/config", dependencies=[Depends(_require_auth)])
     def put_config(project_id: str, req: SaveConfigRequest) -> dict[str, Any]:
+        # A2: Enforce real provider-terms acknowledgement (never auto-acknowledge)
+        if req.config.ai.enabled and not has_valid_terms_acknowledgement(
+            req.config.ai, req.config.ai.provider
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "Explicit provider-terms acknowledgement (terms_acknowledged, "
+                    "terms_acknowledged_by, terms_acknowledged_at, terms_acknowledged_provider) "
+                    "is required before enabling external AI."
+                ),
+            )
         proj = concordance.open_project(project_id)
         try:
             if req.gemini_api_key:
@@ -340,6 +362,28 @@ def create_app(data_dir: Path | str = ".concordance") -> FastAPI:
                 )
             proj.save_config(req.config, actor=req.actor)
             return {"ok": True, "configured_systems": len(req.config.systems)}
+        finally:
+            proj.close()
+
+    @app.post("/api/projects/{project_id}/estimate-ai-cost", dependencies=[Depends(_require_auth)])
+    def estimate_ai_cost_endpoint(project_id: str) -> dict[str, Any]:
+        proj = concordance.open_project(project_id)
+        try:
+            cfg = proj.load_config()
+            if cfg is None:
+                raise HTTPException(status_code=400, detail="Project has no estate configuration yet")
+            est = proj.estimate_ai_cost(cfg)
+            return {
+                "unique_tokens": est.unique_tokens,
+                "concept_count": est.concept_count,
+                "conflict_count": est.conflict_count,
+                "estimated_input_tokens": est.estimated_input_tokens,
+                "estimated_output_tokens": est.estimated_output_tokens,
+                "estimated_cost_usd": est.estimated_cost_usd,
+                "within_cap": est.within_cap,
+                "max_cost_usd": est.max_cost_usd,
+                "ai_enabled": cfg.ai.enabled,
+            }
         finally:
             proj.close()
 
@@ -534,7 +578,11 @@ def create_app(data_dir: Path | str = ".concordance") -> FastAPI:
                 "verification": {
                     "valid": ver.valid,
                     "tamper_evident_ok": ver.tamper_evident_ok,
+                    "signature_status": ver.signature_status,
+                    "dual_verified": ver.dual_verified,
+                    "verified_algorithms": list(ver.verified_algorithms),
                     "fingerprint": ver.fingerprint,
+                    "mldsa65_fingerprint": ver.mldsa65_fingerprint,
                     "reason": ver.reason,
                 },
             }
@@ -553,6 +601,8 @@ def create_app(data_dir: Path | str = ".concordance") -> FastAPI:
             "cross_reference.csv",
             "decision_queue.json",
             "decision_queue.csv",
+            "single_occurrence.json",
+            "single_occurrence.csv",
             "coverage_statement.json",
             "coverage_statement.pdf",
         }
@@ -621,6 +671,7 @@ def create_app(data_dir: Path | str = ".concordance") -> FastAPI:
         try:
             return {
                 "active_fingerprint": proj.keypair.fingerprint,
+                "active_mldsa65_fingerprint": proj.keypair.mldsa65_fingerprint,
                 "keys": proj.store.list_signing_keys(),
             }
         finally:

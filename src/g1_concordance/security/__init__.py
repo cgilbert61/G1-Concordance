@@ -8,9 +8,13 @@ from g1_concordance.security.secrets_store import (
     UnlockMetadata,
 )
 from g1_concordance.security.signing import (
+    DUAL_SIGNED_LABEL,
+    INVALID_SIGNATURE_LABEL,
+    SINGLE_SIGNED_LABEL,
     SigningKeyPair,
     VerificationResult,
     compute_key_fingerprint,
+    compute_mldsa65_fingerprint,
     generate_keypair,
     load_or_create_project_keypair,
     rotate_project_keypair,
@@ -22,12 +26,16 @@ from g1_concordance.security.signing import (
 
 __all__ = [
     "ConsoleAuthManager",
+    "DUAL_SIGNED_LABEL",
+    "INVALID_SIGNATURE_LABEL",
     "LocalSecretsStore",
+    "SINGLE_SIGNED_LABEL",
     "SecretsStoreError",
     "SigningKeyPair",
     "UnlockMetadata",
     "VerificationResult",
     "compute_key_fingerprint",
+    "compute_mldsa65_fingerprint",
     "generate_keypair",
     "jcs_dumps",
     "jcs_dumps_bytes",

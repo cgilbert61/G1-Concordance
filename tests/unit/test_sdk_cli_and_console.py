@@ -62,7 +62,7 @@ def test_cli_workflow_and_check_mode(tmp_path: Path) -> None:
 
     chk = runner.invoke(cli_app, ["--check-mode"])
     assert chk.exit_code == 0
-    assert "Ed25519 + RFC8785-JCS" in chk.stdout
+    assert "dual-signed (Ed25519 + ML-DSA-65) over RFC8785-JCS" in chk.stdout
 
     init_res = runner.invoke(
         cli_app,

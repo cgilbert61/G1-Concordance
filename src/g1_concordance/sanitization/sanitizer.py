@@ -12,6 +12,7 @@ import re
 from dataclasses import dataclass
 
 from g1_concordance.models import (
+    CodeSetRecord,
     ConstraintRecord,
     DatasetRecord,
     FieldRecord,
@@ -164,3 +165,22 @@ class MetadataSanitizer:
         if not events:
             return constraint, []
         return constraint.model_copy(update={"check_clause": check_clause}), events
+
+    def sanitize_codeset(
+        self, codeset: CodeSetRecord, run_id: str
+    ) -> tuple[CodeSetRecord, list[SanitizationEvent]]:
+        """Sanitize free-text code-set values; NEVER mutate URNs or structural identifiers."""
+        events: list[SanitizationEvent] = []
+        new_values: list[str] = []
+        for val in codeset.values:
+            clean_val, ev = self.sanitize_text(
+                val,
+                run_id=run_id,
+                object_urn=codeset.codeset_urn,
+                field_name="values",
+            )
+            events.extend(ev)
+            new_values.append(clean_val or "")
+        if not events:
+            return codeset, []
+        return codeset.model_copy(update={"values": new_values}), events

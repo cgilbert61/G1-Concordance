@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
+from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
@@ -12,10 +13,15 @@ import jsonschema
 from g1_concordance.models import (
     ConceptRecord,
     ConflictRecord,
+    DatasetRecord,
+    FieldRecord,
     RunProvenance,
     SignedCoverageStatement,
 )
+from g1_concordance.normalization import tokenize_identifier
 from g1_concordance.security.jcs import jcs_dumps
+
+SINGLE_OCCURRENCE_LABEL = "present-once / drift-cannot-be-assessed"
 
 
 def _locate_schema(filename: str) -> Path:
@@ -146,6 +152,94 @@ def write_decision_queue_files(output_dir: Path, doc: dict[str, Any]) -> tuple[P
         writer.writeheader()
         for item in doc["items"]:
             writer.writerow({k: item.get(k) for k in fieldnames})
+    return json_path, csv_path
+
+
+def build_single_occurrence_doc(
+    provenance: RunProvenance,
+    datasets: list[DatasetRecord],
+    fields: list[FieldRecord],
+) -> dict[str, Any]:
+    """Build the §9 single-occurrence (watchlist) report for tokens appearing once in the estate."""
+    table_groups: dict[str, list[DatasetRecord]] = defaultdict(list)
+    for ds in datasets:
+        toks = sorted(set(tokenize_identifier(ds.table_name)))
+        key = "_".join(toks) if toks else ds.table_name.strip().lower()
+        table_groups[key].append(ds)
+
+    col_groups: dict[str, list[FieldRecord]] = defaultdict(list)
+    for fld in fields:
+        if fld.is_boilerplate:
+            continue
+        toks = sorted(set(tokenize_identifier(fld.column_name)))
+        key = "_".join(toks) if toks else fld.column_name.strip().lower()
+        col_groups[key].append(fld)
+
+    findings: list[dict[str, Any]] = []
+    for tok, group in sorted(table_groups.items()):
+        if len(group) == 1:
+            ds = group[0]
+            findings.append(
+                {
+                    "kind": "table",
+                    "token": tok,
+                    "urn": ds.dataset_urn,
+                    "system_id": ds.system_id,
+                    "schema_name": ds.schema_name,
+                    "table_name": ds.table_name,
+                    "column_name": None,
+                    "location": f"{ds.system_id}.{ds.schema_name}.{ds.table_name}",
+                    "status": SINGLE_OCCURRENCE_LABEL,
+                }
+            )
+
+    for tok, group in sorted(col_groups.items()):
+        if len(group) == 1:
+            fld = group[0]
+            findings.append(
+                {
+                    "kind": "column",
+                    "token": tok,
+                    "urn": fld.field_urn,
+                    "system_id": fld.system_id,
+                    "schema_name": fld.schema_name,
+                    "table_name": fld.table_name,
+                    "column_name": fld.column_name,
+                    "location": f"{fld.system_id}.{fld.schema_name}.{fld.table_name}.{fld.column_name}",
+                    "status": SINGLE_OCCURRENCE_LABEL,
+                }
+            )
+
+    return {
+        "schema_version": "1.0.0",
+        "run_provenance": provenance.model_dump(mode="json"),
+        "status_label": SINGLE_OCCURRENCE_LABEL,
+        "findings": findings,
+    }
+
+
+def write_single_occurrence_files(output_dir: Path, doc: dict[str, Any]) -> tuple[Path, Path]:
+    output_dir.mkdir(parents=True, exist_ok=True)
+    json_path = output_dir / "single_occurrence.json"
+    csv_path = output_dir / "single_occurrence.csv"
+    json_path.write_text(jcs_dumps(doc) + "\n", encoding="utf-8")
+
+    fieldnames = [
+        "kind",
+        "token",
+        "urn",
+        "system_id",
+        "schema_name",
+        "table_name",
+        "column_name",
+        "location",
+        "status",
+    ]
+    with csv_path.open("w", newline="", encoding="utf-8") as fh:
+        writer = csv.DictWriter(fh, fieldnames=fieldnames)
+        writer.writeheader()
+        for row in doc["findings"]:
+            writer.writerow({k: row.get(k) for k in fieldnames})
     return json_path, csv_path
 
 

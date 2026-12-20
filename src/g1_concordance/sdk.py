@@ -14,7 +14,13 @@ from typing import Any
 # Ensure built-in dialect packs register on SDK import
 import g1_concordance.extraction  # noqa: F401
 from g1_concordance.activity import ActivityLogger
-from g1_concordance.ai import AIController, AIProviderAdapter, GeminiProviderAdapter
+from g1_concordance.ai import (
+    AIController,
+    AIProviderAdapter,
+    CostEstimate,
+    GeminiProviderAdapter,
+    has_valid_terms_acknowledgement,
+)
 from g1_concordance.behavior import parse_query_history_file
 from g1_concordance.config import compute_config_hash, load_estate_config, save_estate_config
 from g1_concordance.decisions import DecisionManager
@@ -48,6 +54,7 @@ from g1_concordance.outputs import (
     BuildPackRenderer,
     build_cross_reference_doc,
     build_decision_queue_doc,
+    build_single_occurrence_doc,
     export_ontology_build_pack,
     render_coverage_statement_pdf,
     render_dossier_html,
@@ -55,6 +62,7 @@ from g1_concordance.outputs import (
     write_cross_reference_files,
     write_decision_queue_files,
     write_signed_coverage_statement,
+    write_single_occurrence_files,
 )
 from g1_concordance.plugins import get_dialect
 from g1_concordance.profiling import compute_synthetic_profile_sketches
@@ -86,6 +94,7 @@ class ScanResult:
     orphan_datasets: list[DatasetRecord] = field(default_factory=list)
     orphan_fields: list[FieldRecord] = field(default_factory=list)
     boilerplate_fields: list[FieldRecord] = field(default_factory=list)
+    single_occurrence_findings: list[dict[str, Any]] = field(default_factory=list)
     reopened_decision_ids: list[str] = field(default_factory=list)
     artifacts: dict[str, Path] = field(default_factory=dict)
 
@@ -208,9 +217,48 @@ class Project:
         self.activity.record(
             "signing_key_rotated",
             actor,
-            {"old_fingerprint": old_fp, "new_fingerprint": new_kp.fingerprint},
+            {
+                "old_fingerprint": old_fp,
+                "new_fingerprint": new_kp.fingerprint,
+                "new_mldsa65_fingerprint": new_kp.mldsa65_fingerprint,
+            },
         )
         return new_kp, old_fp
+
+    def estimate_ai_cost(self, config: EstateConfig | None = None) -> CostEstimate:
+        """Estimate AI scan cost before starting a scan (using prior run metadata or system count)."""
+        cfg = config or self.load_config()
+        if cfg is None:
+            raise ValueError(
+                f"No estate configuration provided or saved for project '{self.project_id}'."
+            )
+        runs = self.graph.list_runs()
+        if runs:
+            rid = runs[0]["run_id"]
+            datasets = self.store.get_datasets(rid)
+            fields = self.store.get_fields(rid)
+            concepts = self.store.get_concepts(rid)
+            conflicts = self.store.get_conflicts(rid)
+            vocab_tokens: set[str] = set()
+            for ds in datasets:
+                vocab_tokens.update(tokenize_identifier(ds.table_name))
+            for fld in fields:
+                if not fld.is_boilerplate:
+                    vocab_tokens.update(tokenize_identifier(fld.column_name))
+            unique_tokens = max(len(vocab_tokens), 1)
+            concept_count = len(concepts)
+            conflict_count = len(conflicts)
+        else:
+            sys_n = max(len(cfg.systems), 1)
+            unique_tokens = sys_n * 80
+            concept_count = sys_n * 25
+            conflict_count = sys_n * 10
+        ctrl = AIController(store=self.store, ai_config=cfg.ai, adapter=None)
+        return ctrl.estimate_scan_cost(
+            unique_tokens=unique_tokens,
+            concept_count=concept_count,
+            conflict_count=conflict_count,
+        )
 
     def run_scan(
         self,
@@ -248,6 +296,20 @@ class Project:
                 )
         if not ai_enabled:
             adapter = None
+        elif adapter is not None and not has_valid_terms_acknowledgement(cfg.ai, adapter.provider_name):
+            # A2: Never run AI without an explicit recorded provider-terms acknowledgement
+            self.activity.record(
+                "ai_blocked_unacknowledged_terms",
+                "system",
+                {
+                    "run_id": rid,
+                    "provider": adapter.provider_name,
+                    "model": adapter.model,
+                    "reason": "Provider terms not explicitly acknowledged; falling back to No-AI mode.",
+                },
+            )
+            adapter = None
+            ai_enabled = False
 
         provenance = RunProvenance(
             run_id=rid,
@@ -293,15 +355,17 @@ class Project:
         for sys_cfg in disc.in_scope_systems:
             _check_cancel()
             try:
-                # Incremental rescan shortcut when catalog fingerprint is unchanged
-                if incremental and sys_cfg.synthetic_catalog_path:
-                    cat_path = Path(sys_cfg.synthetic_catalog_path)
-                    if cat_path.exists():
-                        cat_fp = hashlib.sha256(cat_path.read_bytes()).hexdigest()
+                dialect_pack = get_dialect(sys_cfg.dialect)
+                pw = self.secrets.resolve(sys_cfg.secret_ref) if sys_cfg.secret_ref else None
+                # A4: Incremental rescan via dialect catalog fingerprint (synthetic + live Postgres)
+                live_fp: str | None = None
+                if incremental:
+                    live_fp = dialect_pack.compute_catalog_fingerprint(sys_cfg, password=pw)
+                    if live_fp:
                         prev_fp_info = self.store.get_system_fingerprint(
                             self.project_id, sys_cfg.system_id
                         )
-                        if prev_fp_info and prev_fp_info[0] == cat_fp:
+                        if prev_fp_info and prev_fp_info[0] == live_fp:
                             prev_rid = prev_fp_info[1]
                             reused_ds = [
                                 d for d in self.store.get_datasets(prev_rid)
@@ -343,8 +407,6 @@ class Project:
                                 )
                                 continue
 
-                dialect_pack = get_dialect(sys_cfg.dialect)
-                pw = self.secrets.resolve(sys_cfg.secret_ref) if sys_cfg.secret_ref else None
                 ro_res = dialect_pack.test_connection_and_read_only(sys_cfg, password=pw)
                 if not ro_res.passed and sys_cfg.read_only_override is None:
                     coverage_entries.append(
@@ -397,19 +459,26 @@ class Project:
                         clean_cons.append(ccon)
                         san_events.extend(ev)
 
+                    # A5: Route code-set records through free-text sanitizer
+                    clean_codesets = []
+                    for cs in batch.codesets:
+                        ccs, ev = sanitizer.sanitize_codeset(cs, rid)
+                        clean_codesets.append(ccs)
+                        san_events.extend(ev)
+
                     if san_events:
                         self.store.append_sanitization_events(san_events)
 
                     self.store.insert_datasets(rid, clean_ds)
                     self.store.insert_fields(rid, clean_fields)
                     self.store.insert_constraints(rid, clean_cons)
-                    self.store.insert_codesets(rid, batch.codesets)
+                    self.store.insert_codesets(rid, clean_codesets)
                     self.store.insert_lineage_edges(rid, batch.lineage_edges)
 
                     all_datasets.extend(clean_ds)
                     all_fields.extend(clean_fields)
                     all_constraints.extend(clean_cons)
-                    all_codesets.extend(batch.codesets)
+                    all_codesets.extend(clean_codesets)
                     all_lineage.extend(batch.lineage_edges)
                     tbl_count += len(clean_ds)
                     col_count += len(clean_fields)
@@ -432,12 +501,10 @@ class Project:
                     )
                 )
                 # Save catalog fingerprint for incremental rescan
-                if sys_cfg.synthetic_catalog_path and Path(sys_cfg.synthetic_catalog_path).exists():
-                    cat_fp = hashlib.sha256(
-                        Path(sys_cfg.synthetic_catalog_path).read_bytes()
-                    ).hexdigest()
+                saved_fp = live_fp or dialect_pack.compute_catalog_fingerprint(sys_cfg, password=pw)
+                if saved_fp:
                     self.store.save_system_fingerprint(
-                        self.project_id, sys_cfg.system_id, cat_fp, rid
+                        self.project_id, sys_cfg.system_id, saved_fp, rid
                     )
                 else:
                     sys_sig = hashlib.sha256(
@@ -447,9 +514,13 @@ class Project:
                         self.project_id, sys_cfg.system_id, sys_sig, rid
                     )
 
-                # Phase 4: per-system opt-in profiling sketches (records never move)
+                # Phase 4 / A4: per-system opt-in profiling sketches (records never move)
                 if sys_cfg.enable_profiling:
-                    sketches = compute_synthetic_profile_sketches(sys_cfg, all_fields)
+                    sketches: list[ProfileSketchRecord] = []
+                    if sys_cfg.synthetic_catalog_path:
+                        sketches = compute_synthetic_profile_sketches(sys_cfg, all_fields)
+                    elif hasattr(dialect_pack, "profile_fields"):
+                        sketches = dialect_pack.profile_fields(sys_cfg, all_fields, password=pw)
                     if sketches:
                         self.store.save_profile_sketches(rid, sketches)
                         for sk in sketches:
@@ -666,8 +737,11 @@ class Project:
         run_out_dir = output_dir or (self.runs_dir / rid)
         xref_doc = build_cross_reference_doc(provenance, concepts)
         dq_doc = build_decision_queue_doc(provenance, conflicts)
+        so_doc = build_single_occurrence_doc(provenance, all_datasets, all_fields)
+        so_findings = list(so_doc["findings"])
         xref_json, xref_csv = write_cross_reference_files(run_out_dir, xref_doc)
         dq_json, dq_csv = write_decision_queue_files(run_out_dir, dq_doc)
+        so_json, so_csv = write_single_occurrence_files(run_out_dir, so_doc)
         cov_json = write_signed_coverage_statement(run_out_dir, signed_cov)
         cov_pdf = render_coverage_statement_pdf(run_out_dir / "coverage_statement.pdf", signed_cov)
         dossier_html = render_dossier_html(
@@ -679,6 +753,7 @@ class Project:
             orphan_datasets=match_res.orphan_datasets,
             orphan_fields=match_res.orphan_fields,
             boilerplate_fields=match_res.boilerplate_fields,
+            single_occurrence_findings=so_findings,
         )
         dossier_pdf = render_dossier_pdf(
             run_out_dir / "dossier.pdf",
@@ -689,6 +764,7 @@ class Project:
             orphan_datasets=match_res.orphan_datasets,
             orphan_fields=match_res.orphan_fields,
             boilerplate_fields=match_res.boilerplate_fields,
+            single_occurrence_findings=so_findings,
         )
 
         self.store.update_run_status(rid, RunStatus.COMPLETED, "completed")
@@ -705,6 +781,7 @@ class Project:
             orphan_datasets=match_res.orphan_datasets,
             orphan_fields=match_res.orphan_fields,
             boilerplate_fields=match_res.boilerplate_fields,
+            single_occurrence_findings=so_findings,
             reopened_decision_ids=match_res.reopened_decision_ids,
             artifacts={
                 "dossier_html": dossier_html,
@@ -713,6 +790,8 @@ class Project:
                 "cross_reference_csv": xref_csv,
                 "decision_queue_json": dq_json,
                 "decision_queue_csv": dq_csv,
+                "single_occurrence_json": so_json,
+                "single_occurrence_csv": so_csv,
                 "coverage_statement_json": cov_json,
                 "coverage_statement_pdf": cov_pdf,
             },

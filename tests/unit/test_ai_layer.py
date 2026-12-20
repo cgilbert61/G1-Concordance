@@ -48,7 +48,16 @@ def test_ai_controller_deduplication_caching_audit_and_sanitization() -> None:
         )
         ctrl = AIController(
             store=store,
-            ai_config=AIConfig(enabled=True, provider="gemini", model="gemini-2.5-flash", max_cost_usd=0.50),
+            ai_config=AIConfig(
+                enabled=True,
+                provider="gemini",
+                model="gemini-2.5-flash",
+                max_cost_usd=0.50,
+                terms_acknowledged=True,
+                terms_acknowledged_by="Alex Rivera",
+                terms_acknowledged_at="2026-12-19T00:00:00+00:00",
+                terms_acknowledged_provider="gemini",
+            ),
             adapter=adapter,
         )
         # Job 1: deduplicates tokens + caches second call

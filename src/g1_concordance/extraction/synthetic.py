@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Iterator
 from pathlib import Path
@@ -54,6 +55,16 @@ class SyntheticDialectPack(DialectPack):
             checked_schemas=system.in_scope_schemas,
             message="Synthetic offline catalog verified read-only.",
         )
+
+    def compute_catalog_fingerprint(
+        self, system: SystemConfig, password: str | None = None
+    ) -> str | None:
+        if not system.synthetic_catalog_path:
+            return None
+        p = Path(system.synthetic_catalog_path)
+        if not p.exists():
+            return None
+        return hashlib.sha256(p.read_bytes()).hexdigest()
 
     def extract_chunks(
         self, system: SystemConfig, password: str | None = None

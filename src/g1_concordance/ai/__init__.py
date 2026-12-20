@@ -6,7 +6,11 @@ from g1_concordance.ai.base import (
     AIProviderAdapter,
     AIResponse,
 )
-from g1_concordance.ai.controller import AIController, CostEstimate
+from g1_concordance.ai.controller import (
+    AIController,
+    CostEstimate,
+    has_valid_terms_acknowledgement,
+)
 from g1_concordance.ai.gemini import (
     AVAILABLE_GEMINI_MODELS,
     DEFAULT_GEMINI_MODEL,
@@ -23,4 +27,5 @@ __all__ = [
     "DEFAULT_GEMINI_MODEL",
     "GeminiProviderAdapter",
     "PROVIDER_TERMS_NOTICES",
+    "has_valid_terms_acknowledgement",
 ]

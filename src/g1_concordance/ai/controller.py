@@ -27,6 +27,26 @@ class CostEstimate:
     max_cost_usd: float
 
 
+def has_valid_terms_acknowledgement(
+    ai_config: AIConfig,
+    provider_name: str | None = None,
+) -> bool:
+    """Return True iff an explicit, named, timestamped provider-terms acknowledgement exists."""
+    if not ai_config.terms_acknowledged:
+        return False
+    if not (ai_config.terms_acknowledged_by or "").strip():
+        return False
+    if not (ai_config.terms_acknowledged_at or "").strip():
+        return False
+    target_provider = (provider_name or ai_config.provider or "").strip().lower()
+    ack_provider = (ai_config.terms_acknowledged_provider or "").strip().lower()
+    if not ack_provider:
+        return False
+    if target_provider and ack_provider != target_provider:
+        return False
+    return True
+
+
 class AIController:
     """Mediates all AI calls behind strict fences, caching, cost caps, and audit logging."""
 
@@ -39,15 +59,24 @@ class AIController:
     ) -> None:
         self.store = store
         self.ai_config = ai_config
-        self.adapter = adapter if ai_config.enabled else None
+        self.terms_blocked: bool = False
+        if ai_config.enabled and adapter is not None:
+            if has_valid_terms_acknowledgement(ai_config, adapter.provider_name):
+                self.adapter: AIProviderAdapter | None = adapter
+            else:
+                self.adapter = None
+                self.terms_blocked = True
+        else:
+            self.adapter = None
         self.sanitizer = sanitizer or MetadataSanitizer()
         self.spent_usd: float = 0.0
         self.calls_made: int = 0
         self.cache_hits: int = 0
+        self.budget_blocked_calls: int = 0
 
     @property
     def is_active(self) -> bool:
-        return bool(self.ai_config.enabled and self.adapter is not None)
+        return bool(self.ai_config.enabled and self.adapter is not None and not self.terms_blocked)
 
     def estimate_scan_cost(
         self,
@@ -89,8 +118,24 @@ class AIController:
             self.store.append_sanitization_events(events)
         return json.loads(clean_json or raw_json), redactions
 
+    def _estimate_call_cost_usd(self, job: AIJobType, payload: Any) -> float:
+        """Conservative pre-call USD estimate so max_cost_usd acts as a hard pre-call cap."""
+        model = (self.adapter.model if self.adapter else self.ai_config.model) or "gemini-2.5-flash"
+        raw = jcs_dumps(payload)
+        est_in = max(32, len(raw) // 4 + 32)
+        if job == AIJobType.COMPUTE_EMBEDDINGS:
+            est_out = 0
+        elif job in (AIJobType.DRAFT_DEFINITION, AIJobType.DRAFT_CONFLICT_QUESTION):
+            est_out = 64
+        else:
+            est_out = max(32, est_in // 2)
+        return estimate_cost_usd(model, est_in, est_out)
+
     def _budget_allows(self, next_est_usd: float = 0.0) -> bool:
-        return (self.spent_usd + next_est_usd) <= self.ai_config.max_cost_usd
+        allowed = (self.spent_usd + next_est_usd) <= self.ai_config.max_cost_usd
+        if not allowed:
+            self.budget_blocked_calls += 1
+        return allowed
 
     def expand_abbreviations(self, run_id: str, raw_tokens: list[str]) -> dict[str, str]:
         if not self.is_active or self.adapter is None:
@@ -118,7 +163,8 @@ class AIController:
             )
             return dict(json.loads(cached))
 
-        if not self._budget_allows():
+        pending_est = self._estimate_call_cost_usd(AIJobType.EXPAND_ABBREVIATIONS, sanitized_tokens)
+        if not self._budget_allows(pending_est):
             return {}
 
         resp = self.adapter.expand_abbreviations(sanitized_tokens)
@@ -174,7 +220,8 @@ class AIController:
             )
             return str(json.loads(cached))
 
-        if not self._budget_allows():
+        pending_est = self._estimate_call_cost_usd(AIJobType.DRAFT_DEFINITION, clean_payload)
+        if not self._budget_allows(pending_est):
             return None
 
         resp = self.adapter.draft_definition(
@@ -239,7 +286,8 @@ class AIController:
             )
             return str(json.loads(cached))
 
-        if not self._budget_allows():
+        pending_est = self._estimate_call_cost_usd(AIJobType.DRAFT_CONFLICT_QUESTION, clean_payload)
+        if not self._budget_allows(pending_est):
             return None
 
         resp = self.adapter.draft_conflict_question(
@@ -299,7 +347,8 @@ class AIController:
             )
             return dict(json.loads(cached))
 
-        if not self._budget_allows():
+        pending_est = self._estimate_call_cost_usd(AIJobType.COMPUTE_EMBEDDINGS, clean_texts)
+        if not self._budget_allows(pending_est):
             return {}
 
         resp = self.adapter.compute_embeddings(clean_texts)
@@ -354,7 +403,8 @@ class AIController:
             )
             return list(json.loads(cached))
 
-        if not self._budget_allows():
+        pending_est = self._estimate_call_cost_usd(AIJobType.ANALYZE_STORED_PROCEDURE, clean_sql)
+        if not self._budget_allows(pending_est):
             return []
 
         resp = self.adapter.analyze_stored_procedure(str(clean_sql))

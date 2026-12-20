@@ -47,7 +47,7 @@ def main_callback(
             "version": __version__,
             "registered_dialects": list_dialects(),
             "pdf_backend": "reportlab (pure-python)",
-            "signing_spec": "Ed25519 + RFC8785-JCS",
+            "signing_spec": "dual-signed (Ed25519 + ML-DSA-65) over RFC8785-JCS",
         }
         out.print_json(json.dumps(info))
         raise typer.Exit(0)
@@ -72,7 +72,8 @@ def init_cmd(
             out.print(f"[green]Initialized project '{proj.project_id}' with bundled sample estate.[/green]")
         else:
             out.print(f"[green]Initialized project '{proj.project_id}' at {proj.project_dir}[/green]")
-        out.print(f"Signing key fingerprint: {proj.keypair.fingerprint}")
+        out.print(f"Ed25519 signing fingerprint: {proj.keypair.fingerprint}")
+        out.print(f"ML-DSA-65 signing fingerprint: {proj.keypair.mldsa65_fingerprint}")
     finally:
         proj.close()
 
@@ -84,6 +85,7 @@ def scan_cmd(
     data_dir: Path = typer.Option(Path(".concordance"), "--data-dir", help="Local data directory"),
     output_dir: Path | None = typer.Option(None, "--output-dir", "-o", help="Export artifacts directory"),
     no_ai: bool = typer.Option(False, "--no-ai", help="Run in deterministic No-AI mode"),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Skip pre-run AI cost confirmation prompt"),
     headless_unlock: bool = typer.Option(
         False,
         "--headless-unlock",
@@ -105,11 +107,26 @@ def scan_cmd(
         estate_cfg = load_estate_config(config) if config else None
         if estate_cfg is not None:
             proj.save_config(estate_cfg, actor=actor)
+        active_cfg = estate_cfg or proj.load_config()
+        if active_cfg is not None and active_cfg.ai.enabled and not no_ai:
+            est = proj.estimate_ai_cost(active_cfg)
+            out.print(
+                f"Estimated AI scan cost: ${est.estimated_cost_usd:.6f} "
+                f"(cap: ${est.max_cost_usd:.2f}, tokens: ~{est.estimated_input_tokens} in / "
+                f"~{est.estimated_output_tokens} out, within_cap={est.within_cap})"
+            )
+            if not yes:
+                if not typer.confirm("Proceed with AI-assisted scan?", default=True):
+                    out.print("[yellow]Scan aborted by operator before AI execution.[/yellow]")
+                    raise typer.Exit(0)
         result = proj.run_scan(config=estate_cfg, no_ai=no_ai, output_dir=output_dir)
         out.print(f"[bold green]Scan completed:[/bold green] {result.run_id}")
-        out.print(f"Coverage fingerprint: {result.coverage.signature.key_fingerprint}")
+        out.print(f"Ed25519 fingerprint: {result.coverage.signature.key_fingerprint}")
+        if result.coverage.signature.mldsa65_key_fingerprint:
+            out.print(f"ML-DSA-65 fingerprint: {result.coverage.signature.mldsa65_key_fingerprint}")
         out.print(
             f"Concepts: {len(result.concepts)} | Conflicts: {len(result.conflicts)} | "
+            f"Single-occurrence: {len(result.single_occurrence_findings)} | "
             f"Orphan tables: {len(result.orphan_datasets)} | Orphan columns: {len(result.orphan_fields)}"
         )
         for name, path in result.artifacts.items():
@@ -197,14 +214,18 @@ def export_cmd(
 def verify_statement_cmd(
     statement_path: Path = typer.Argument(..., help="Path to coverage_statement.json"),
     trusted_fingerprint: str | None = typer.Option(
-        None, "--trusted-fingerprint", help="Expected Ed25519 key fingerprint"
+        None, "--trusted-fingerprint", help="Expected Ed25519 or ML-DSA-65 key fingerprint"
     ),
 ) -> None:
-    """Verify an Ed25519 + RFC 8785 JCS signed coverage statement."""
+    """Verify a dual-signed (Ed25519 + ML-DSA-65) or single-signed RFC 8785 JCS coverage statement."""
     res = verify_coverage_statement(statement_path, trusted_fingerprint=trusted_fingerprint)
     out.print(f"Valid: {res.valid}")
     out.print(f"Tamper-Evident OK: {res.tamper_evident_ok}")
-    out.print(f"Fingerprint: {res.fingerprint}")
+    out.print(f"Signature Status: {res.signature_status}")
+    out.print(f"Verified Algorithms: {', '.join(res.verified_algorithms) or 'none'}")
+    out.print(f"Ed25519 Fingerprint: {res.fingerprint}")
+    if res.mldsa65_fingerprint:
+        out.print(f"ML-DSA-65 Fingerprint: {res.mldsa65_fingerprint}")
     out.print(f"Reason: {res.reason}")
     if not res.valid:
         raise typer.Exit(1)
@@ -244,14 +265,18 @@ def export_build_pack_cmd(
 def verify_build_pack_cmd(
     pack_path: Path = typer.Argument(..., help="Path to Ontology Build Pack folder or .zip"),
     trusted_fingerprint: str | None = typer.Option(
-        None, "--trusted-fingerprint", help="Expected Ed25519 key fingerprint"
+        None, "--trusted-fingerprint", help="Expected Ed25519 or ML-DSA-65 key fingerprint"
     ),
 ) -> None:
-    """Verify an Ontology Build Pack's Ed25519/JCS manifest signature and every file hash."""
+    """Verify an Ontology Build Pack's dual-signed (Ed25519 + ML-DSA-65) manifest and every file hash."""
     res = verify_build_pack(pack_path, trusted_fingerprint=trusted_fingerprint)
     out.print(f"Valid: {res.valid}")
     out.print(f"Signature Valid: {res.signature_valid}")
-    out.print(f"Fingerprint: {res.fingerprint}")
+    out.print(f"Signature Status: {res.signature_status}")
+    out.print(f"Verified Algorithms: {', '.join(res.verified_algorithms) or 'none'}")
+    out.print(f"Ed25519 Fingerprint: {res.fingerprint}")
+    if res.mldsa65_fingerprint:
+        out.print(f"ML-DSA-65 Fingerprint: {res.mldsa65_fingerprint}")
     out.print(f"Files Verified: {res.files_verified}")
     out.print(f"Reason: {res.reason}")
     if not res.valid:

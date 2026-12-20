@@ -91,6 +91,12 @@ class BuildPackVerificationResult:
     missing_files: list[str] = field(default_factory=list)
     unlisted_files: list[str] = field(default_factory=list)
     reason: str = ""
+    signature_status: str = "single-signed"
+    dual_verified: bool = False
+    ed25519_valid: bool = False
+    mldsa65_valid: bool | None = None
+    mldsa65_fingerprint: str | None = None
+    verified_algorithms: tuple[str, ...] = ()
 
 
 def _to_api_name(raw: str) -> str:
@@ -1036,7 +1042,7 @@ def export_ontology_build_pack(
         }
         sig_block = sign_canonical_payload(manifest_payload, keypair)
         manifest_envelope = {
-            "schema_version": "1.0.0",
+            "schema_version": "1.1.0" if sig_block.mldsa65_signature_b64 else "1.0.0",
             "manifest": manifest_payload,
             "signature": sig_block.model_dump(mode="json"),
         }
@@ -1151,6 +1157,12 @@ def verify_build_pack(
             trusted_fingerprint_matched=sig_res.trusted_fingerprint_matched,
             files_verified=0,
             reason=sig_res.reason,
+            signature_status=sig_res.signature_status,
+            dual_verified=sig_res.dual_verified,
+            ed25519_valid=sig_res.ed25519_valid,
+            mldsa65_valid=sig_res.mldsa65_valid,
+            mldsa65_fingerprint=sig_res.mldsa65_fingerprint,
+            verified_algorithms=sig_res.verified_algorithms,
         )
 
     declared_files: dict[str, str] = dict(manifest_doc["manifest"].get("files", {}))
@@ -1190,6 +1202,12 @@ def verify_build_pack(
             missing_files=missing,
             unlisted_files=unlisted,
             reason="Build pack file integrity check failed: " + "; ".join(parts),
+            signature_status=sig_res.signature_status,
+            dual_verified=sig_res.dual_verified,
+            ed25519_valid=sig_res.ed25519_valid,
+            mldsa65_valid=sig_res.mldsa65_valid,
+            mldsa65_fingerprint=sig_res.mldsa65_fingerprint,
+            verified_algorithms=sig_res.verified_algorithms,
         )
 
     return BuildPackVerificationResult(
@@ -1199,7 +1217,13 @@ def verify_build_pack(
         trusted_fingerprint_matched=sig_res.trusted_fingerprint_matched,
         files_verified=verified_count,
         reason=(
-            f"Verified Ed25519/JCS manifest signature and all {verified_count} file SHA-256 hashes "
-            f"(including renderings)"
+            f"Verified {sig_res.signature_status} RFC 8785 JCS manifest signature and all "
+            f"{verified_count} file SHA-256 hashes (including renderings)"
         ),
+        signature_status=sig_res.signature_status,
+        dual_verified=sig_res.dual_verified,
+        ed25519_valid=sig_res.ed25519_valid,
+        mldsa65_valid=sig_res.mldsa65_valid,
+        mldsa65_fingerprint=sig_res.mldsa65_fingerprint,
+        verified_algorithms=sig_res.verified_algorithms,
     )

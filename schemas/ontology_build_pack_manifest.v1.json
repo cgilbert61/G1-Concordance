@@ -1,11 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://g1163rt.ai/schemas/concordance/ontology_build_pack_manifest.v1.json",
-  "title": "G1 Concordance Ontology Build Pack Manifest v1.0.0",
+  "title": "G1 Concordance Ontology Build Pack Manifest v1.1.0",
   "type": "object",
   "required": ["schema_version", "manifest", "signature"],
   "properties": {
-    "schema_version": { "const": "1.0.0" },
+    "schema_version": { "enum": ["1.0.0", "1.1.0"] },
     "manifest": {
       "type": "object",
       "required": [
@@ -59,11 +59,14 @@
         "signature_b64"
       ],
       "properties": {
-        "algorithm": { "const": "Ed25519" },
+        "algorithm": { "enum": ["Ed25519", "Ed25519+ML-DSA-65"] },
         "canonicalization": { "const": "RFC8785-JCS" },
         "key_fingerprint": { "type": "string" },
         "public_key_pem": { "type": "string" },
-        "signature_b64": { "type": "string" }
+        "signature_b64": { "type": "string" },
+        "mldsa65_key_fingerprint": { "type": ["string", "null"] },
+        "mldsa65_public_key_b64": { "type": ["string", "null"] },
+        "mldsa65_signature_b64": { "type": ["string", "null"] }
       }
     }
   }

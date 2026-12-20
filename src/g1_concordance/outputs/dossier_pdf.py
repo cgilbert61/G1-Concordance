@@ -93,6 +93,7 @@ def render_dossier_pdf(
     orphan_datasets: list[DatasetRecord],
     orphan_fields: list[FieldRecord],
     boilerplate_fields: list[FieldRecord],
+    single_occurrence_findings: list[dict[str, object]] | None = None,
 ) -> Path:
     """Render the Reconciliation Dossier (including Orphan Report) as pure-Python PDF."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -219,6 +220,34 @@ def render_dossier_pdf(
             )
         )
 
+    so_findings = single_occurrence_findings or []
+    story.append(
+        Paragraph("5. Single-Occurrence Watchlist (present-once / drift-cannot-be-assessed)", st["h2"])
+    )
+    story.append(
+        Paragraph(
+            f"Single-occurrence tables and non-boilerplate columns: {len(so_findings)}. "
+            "Each finding is labeled present-once / drift-cannot-be-assessed.",
+            st["small"],
+        )
+    )
+    if so_findings:
+        so_rows: list[list[object]] = [["Kind", "Token", "Location", "Status"]]
+        for item in so_findings[:100]:
+            so_rows.append(
+                [
+                    escape(str(item.get("kind", ""))),
+                    Paragraph(escape(str(item.get("token", ""))), st["small"]),
+                    Paragraph(escape(str(item.get("location", ""))), st["small"]),
+                    Paragraph(escape(str(item.get("status", ""))), st["small"]),
+                ]
+            )
+        story.append(
+            _styled_table(
+                so_rows, col_widths=[0.8 * inch, 1.4 * inch, 3.0 * inch, 2.0 * inch]
+            )
+        )
+
     story.append(Spacer(1, 14))
     story.append(
         Paragraph(
@@ -265,7 +294,12 @@ def render_coverage_statement_pdf(
         Paragraph(
             escape(
                 f"Signature: {sig.algorithm} over {sig.canonicalization} | "
-                f"Key Fingerprint: {sig.key_fingerprint}"
+                f"Ed25519 Fingerprint: {sig.key_fingerprint}"
+                + (
+                    f" | ML-DSA-65 Fingerprint: {sig.mldsa65_key_fingerprint}"
+                    if sig.mldsa65_key_fingerprint
+                    else ""
+                )
             ),
             st["body"],
         )

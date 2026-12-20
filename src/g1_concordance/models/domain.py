@@ -156,6 +156,8 @@ class AIConfig(BaseModel):
     max_cost_usd: float = Field(default=1.0, ge=0.0)
     terms_acknowledged: bool = False
     terms_acknowledged_by: str | None = None
+    terms_acknowledged_at: str | None = None
+    terms_acknowledged_provider: str | None = None
     http_proxy: str | None = None
 
 
@@ -181,6 +183,19 @@ class MatchingConfig(BaseModel):
             "ingested_at",
             "status",
             "flag",
+        ]
+    )
+    boilerplate_suffixes: list[str] = Field(
+        default_factory=lambda: [
+            "_at",
+            "_ts",
+            "_timestamp",
+            "_seq",
+        ]
+    )
+    boilerplate_exact_patterns: list[str] = Field(
+        default_factory=lambda: [
+            "timestamp",
         ]
     )
 
@@ -430,15 +445,18 @@ class CoverageStatementPayload(BaseModel):
 
 
 class SignatureBlock(BaseModel):
-    algorithm: str = "Ed25519"
+    algorithm: str = "Ed25519+ML-DSA-65"
     canonicalization: str = "RFC8785-JCS"
     key_fingerprint: str
     public_key_pem: str
     signature_b64: str
+    mldsa65_key_fingerprint: str | None = None
+    mldsa65_public_key_b64: str | None = None
+    mldsa65_signature_b64: str | None = None
 
 
 class SignedCoverageStatement(BaseModel):
-    schema_version: str = "1.0.0"
+    schema_version: str = "1.1.0"
     statement: CoverageStatementPayload
     signature: SignatureBlock
 

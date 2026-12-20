@@ -95,7 +95,17 @@ def test_ai_jobs_2_and_3_embeddings_and_stored_procedures() -> None:
     store = DuckDBGraphStore(":memory:")
     try:
         ctrl = AIController(
-            store, AIConfig(enabled=True, provider="gemini", max_cost_usd=1.0), adapter=adapter
+            store,
+            AIConfig(
+                enabled=True,
+                provider="gemini",
+                max_cost_usd=1.0,
+                terms_acknowledged=True,
+                terms_acknowledged_by="Alex Rivera",
+                terms_acknowledged_at="2026-12-19T00:00:00+00:00",
+                terms_acknowledged_provider="gemini",
+            ),
+            adapter=adapter,
         )
         vecs = ctrl.compute_embeddings("run_p2", ["cust_email", "customer_email", "cust_email"])
         assert len(vecs) == 2
