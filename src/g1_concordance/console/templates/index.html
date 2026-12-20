@@ -872,9 +872,31 @@ async function openCoverage(runId) {
     ["decision_queue.json", "Decision Queue JSON"],
     ["decision_queue.csv", "Decision Queue CSV"]
   ];
-  document.getElementById("artifact-links").innerHTML = files.map(([f, label]) =>
-    `<a class="btn btn-secondary" style="text-decoration:none;" href="/api/projects/${state.projectId}/runs/${runId}/artifacts/${f}" target="_blank">${label}</a>`
-  ).join("");
+  document.getElementById("artifact-links").innerHTML =
+    files.map(([f, label]) =>
+      `<a class="btn btn-secondary" style="text-decoration:none;" href="/api/projects/${state.projectId}/runs/${runId}/artifacts/${f}" target="_blank">${label}</a>`
+    ).join("") +
+    `<button class="btn btn-primary" onclick="exportBuildPack('${runId}')">Export Build Pack (.zip)</button>`;
+}
+
+async function exportBuildPack(runId) {
+  const actor = (document.getElementById("cfg-actor") && document.getElementById("cfg-actor").value.trim()) || "Operator";
+  const resp = await fetch(`/api/projects/${state.projectId}/runs/${runId}/build-pack`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ actor })
+  });
+  if (!resp.ok) {
+    alert(`Export Build Pack failed: HTTP ${resp.status}`);
+    return;
+  }
+  const blob = await resp.blob();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `ontology_build_pack_${runId}.zip`;
+  a.click();
+  await loadAudit();
 }
 
 async function loadRuns() {
@@ -885,7 +907,7 @@ async function loadRuns() {
       <td>${r.ai_enabled ? `${r.ai_provider}/${r.ai_model}` : "No-AI (Deterministic)"}</td>
       <td>${r.started_at}</td>
       <td>
-        ${r.status === "completed" ? `<button class="btn btn-secondary" style="padding:0.2rem 0.5rem;" onclick="openCoverage('${r.run_id}')">Coverage &amp; Files</button>` : ""}
+        ${r.status === "completed" ? `<button class="btn btn-secondary" style="padding:0.2rem 0.5rem;" onclick="openCoverage('${r.run_id}')">Coverage &amp; Files</button> <button class="btn btn-primary" style="padding:0.2rem 0.5rem;" onclick="exportBuildPack('${r.run_id}')">Export Build Pack</button>` : ""}
         <button class="btn btn-secondary" style="padding:0.2rem 0.5rem;" onclick="rerun('${r.run_id}')">Rerun</button>
       </td>
     </tr>

@@ -111,6 +111,10 @@ class ImportBundleRequest(BaseModel):
     actor: str = Field(..., min_length=1)
 
 
+class ExportBuildPackRequest(BaseModel):
+    actor: str = Field(default="Operator", min_length=1)
+
+
 class _RunTracker:
     def __init__(self, run_id: str, project_id: str) -> None:
         self.run_id = run_id
@@ -560,6 +564,33 @@ def create_app(data_dir: Path | str = ".concordance") -> FastAPI:
             if not path.exists():
                 raise HTTPException(status_code=404, detail="Artifact not found")
             return FileResponse(path, filename=filename)
+        finally:
+            proj.close()
+
+    @app.post(
+        "/api/projects/{project_id}/runs/{run_id}/build-pack",
+        dependencies=[Depends(_require_auth)],
+    )
+    def export_run_build_pack(
+        project_id: str,
+        run_id: str,
+        req: ExportBuildPackRequest | None = None,
+    ) -> FileResponse:
+        actor = (req.actor if req is not None else "Operator").strip() or "Operator"
+        proj = concordance.open_project(project_id)
+        try:
+            run_rec = proj.graph.get_run(run_id)
+            if not run_rec:
+                raise HTTPException(status_code=404, detail="Run not found")
+            dest_zip = proj.runs_dir / run_id / f"ontology_build_pack_{run_id}.zip"
+            proj.export_build_pack(run_id, dest_zip, actor=actor, as_zip=True)
+            return FileResponse(
+                dest_zip,
+                filename=dest_zip.name,
+                media_type="application/zip",
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
         finally:
             proj.close()
 

@@ -20,6 +20,13 @@ from g1_concordance.models import (
     SignedCoverageStatement,
     SystemConfig,
 )
+from g1_concordance.outputs import (
+    BuildPackExportResult,
+    BuildPackRenderer,
+    BuildPackVerificationResult,
+    compute_concept_evidence_hash,
+    verify_build_pack,
+)
 from g1_concordance.sample_estate import materialize_sample_estate
 from g1_concordance.sdk import (
     Concordance,
@@ -34,6 +41,9 @@ __version__ = "0.1.0"
 
 __all__ = [
     "AIConfig",
+    "BuildPackExportResult",
+    "BuildPackRenderer",
+    "BuildPackVerificationResult",
     "CanonicalType",
     "ConceptRecord",
     "ConceptTier",
@@ -53,6 +63,8 @@ __all__ = [
     "SystemConfig",
     "VerificationResult",
     "__version__",
+    "compute_concept_evidence_hash",
     "materialize_sample_estate",
+    "verify_build_pack",
     "verify_coverage_statement",
 ]

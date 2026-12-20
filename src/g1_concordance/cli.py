@@ -17,6 +17,7 @@ from rich.table import Table
 import g1_concordance.extraction  # noqa: F401
 from g1_concordance import __version__
 from g1_concordance.config import load_estate_config
+from g1_concordance.outputs import verify_build_pack
 from g1_concordance.plugins import list_dialects
 from g1_concordance.sample_estate import materialize_sample_estate
 from g1_concordance.sdk import Concordance, verify_coverage_statement
@@ -204,6 +205,54 @@ def verify_statement_cmd(
     out.print(f"Valid: {res.valid}")
     out.print(f"Tamper-Evident OK: {res.tamper_evident_ok}")
     out.print(f"Fingerprint: {res.fingerprint}")
+    out.print(f"Reason: {res.reason}")
+    if not res.valid:
+        raise typer.Exit(1)
+
+
+@app.command("export-build-pack")
+def export_build_pack_cmd(
+    project: str = typer.Option("default", "--project", "-p", help="Project ID"),
+    run_id: str | None = typer.Option(None, "--run-id", help="Completed Run ID (defaults to latest)"),
+    output: Path = typer.Option(..., "--output", "-o", help="Destination folder or .zip path"),
+    actor: str = typer.Option(..., "--actor", help="Named human exporter (recorded in manifest & Activity Log)"),
+    as_zip: bool = typer.Option(False, "--zip", help="Write the build pack as a .zip bundle"),
+    data_dir: Path = typer.Option(Path(".concordance"), "--data-dir", help="Local data directory"),
+) -> None:
+    """Export an Ontology Build Pack from decided concepts for a completed run."""
+    client = Concordance(data_dir)
+    proj = client.open_project(project)
+    try:
+        rid = run_id or (proj.graph.list_runs()[0]["run_id"] if proj.graph.list_runs() else None)
+        if not rid:
+            out.print("[red]No runs found for project.[/red]")
+            raise typer.Exit(1)
+        res = proj.export_build_pack(rid, output, actor=actor, as_zip=as_zip or output.suffix.lower() == ".zip")
+        out.print(f"[bold green]Exported Ontology Build Pack:[/bold green] {res.output_path}")
+        out.print(f"Manifest SHA-256: {res.manifest_sha256}")
+        out.print(
+            f"Decided: {res.decided_objects} objects, {res.decided_properties} properties, "
+            f"{res.decided_links} links | Candidates: {res.candidate_concepts} concepts, "
+            f"{res.candidate_links} links"
+        )
+        out.print(f"Renderings: {', '.join(res.renderings)}")
+    finally:
+        proj.close()
+
+
+@app.command("verify-build-pack")
+def verify_build_pack_cmd(
+    pack_path: Path = typer.Argument(..., help="Path to Ontology Build Pack folder or .zip"),
+    trusted_fingerprint: str | None = typer.Option(
+        None, "--trusted-fingerprint", help="Expected Ed25519 key fingerprint"
+    ),
+) -> None:
+    """Verify an Ontology Build Pack's Ed25519/JCS manifest signature and every file hash."""
+    res = verify_build_pack(pack_path, trusted_fingerprint=trusted_fingerprint)
+    out.print(f"Valid: {res.valid}")
+    out.print(f"Signature Valid: {res.signature_valid}")
+    out.print(f"Fingerprint: {res.fingerprint}")
+    out.print(f"Files Verified: {res.files_verified}")
     out.print(f"Reason: {res.reason}")
     if not res.valid:
         raise typer.Exit(1)

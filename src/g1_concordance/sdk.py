@@ -43,8 +43,12 @@ from g1_concordance.models import (
 )
 from g1_concordance.normalization import classify_fields_boilerplate, tokenize_identifier
 from g1_concordance.outputs import (
+    DEFAULT_RENDERERS,
+    BuildPackExportResult,
+    BuildPackRenderer,
     build_cross_reference_doc,
     build_decision_queue_doc,
+    export_ontology_build_pack,
     render_coverage_statement_pdf,
     render_dossier_html,
     render_dossier_pdf,
@@ -727,6 +731,53 @@ class Project:
                 dest.write_bytes(item.read_bytes())
                 exported[item.name] = dest
         return exported
+
+    def export_build_pack(
+        self,
+        run_id: str,
+        output_path: Path | str,
+        *,
+        actor: str,
+        as_zip: bool = False,
+        renderers: tuple[BuildPackRenderer, ...] = DEFAULT_RENDERERS,
+    ) -> BuildPackExportResult:
+        """Export a signed Ontology Build Pack from decided concepts for a completed run.
+
+        Generated strictly from stored DuckDB run data and the run's coverage statement
+        hash — performs zero rescanning and zero extractor calls.
+        """
+        cfg = self.load_config()
+        estate_name = cfg.project_name if cfg else self.project_id
+        cov_path = self.runs_dir / run_id / "coverage_statement.json"
+        res = export_ontology_build_pack(
+            self.store,
+            project_id=self.project_id,
+            estate_name=estate_name,
+            run_id=run_id,
+            output_path=Path(output_path),
+            keypair=self.keypair,
+            exported_by=actor,
+            scanner_version=SCANNER_VERSION,
+            coverage_statement_path=cov_path if cov_path.exists() else None,
+            as_zip=as_zip,
+            renderers=renderers,
+        )
+        self.activity.record(
+            "build_pack_exported",
+            actor,
+            {
+                "run_id": run_id,
+                "output_path": str(res.output_path),
+                "as_zip": res.as_zip,
+                "manifest_hash": res.manifest_sha256,
+                "decided_objects": res.decided_objects,
+                "decided_properties": res.decided_properties,
+                "decided_links": res.decided_links,
+                "candidate_concepts": res.candidate_concepts,
+                "renderings": res.renderings,
+            },
+        )
+        return res
 
 
 class Concordance:

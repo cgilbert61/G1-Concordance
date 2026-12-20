@@ -121,33 +121,42 @@ def rotate_project_keypair(keys_dir: Path) -> tuple[SigningKeyPair, str | None]:
     return new_kp, old_fingerprint
 
 
-def sign_coverage_statement(
-    payload: CoverageStatementPayload,
+def sign_canonical_payload(
+    payload: dict[str, Any],
     keypair: SigningKeyPair,
-) -> SignedCoverageStatement:
-    """Sign a coverage statement payload with Ed25519 over RFC 8785 JCS."""
-    canonical = jcs_dumps_bytes(payload.model_dump(mode="json"))
+) -> SignatureBlock:
+    """Sign any canonicalizable dict payload with Ed25519 over RFC 8785 (JCS).
+
+    Single shared signing code path used by both Coverage Statements and
+    Ontology Build Pack manifests.
+    """
+    canonical = jcs_dumps_bytes(payload)
     priv = serialization.load_pem_private_key(keypair.private_key_pem, password=None)
     if not isinstance(priv, Ed25519PrivateKey):
         raise TypeError("Signing key must be Ed25519")
     sig = priv.sign(canonical)
-    sig_block = SignatureBlock(
+    return SignatureBlock(
         algorithm="Ed25519",
         canonicalization="RFC8785-JCS",
         key_fingerprint=keypair.fingerprint,
         public_key_pem=keypair.public_key_pem,
         signature_b64=base64.b64encode(sig).decode("ascii"),
     )
-    return SignedCoverageStatement(schema_version="1.0.0", statement=payload, signature=sig_block)
 
 
-def verify_coverage_statement_dict(
+def verify_canonical_envelope(
     document: dict[str, Any],
+    *,
+    payload_key: str,
     trusted_fingerprint: str | None = None,
 ) -> VerificationResult:
-    """Verify a signed coverage statement JSON document."""
+    """Verify an Ed25519 + RFC 8785 (JCS) signed JSON envelope.
+
+    Single shared verification code path used by both Coverage Statements and
+    Ontology Build Pack manifests.
+    """
     try:
-        statement = document["statement"]
+        payload = document[payload_key]
         sig_block = document["signature"]
         pub_pem: str = sig_block["public_key_pem"]
         claimed_fp: str = sig_block["key_fingerprint"]
@@ -158,7 +167,7 @@ def verify_coverage_statement_dict(
             tamper_evident_ok=False,
             fingerprint="",
             trusted_fingerprint_matched=False if trusted_fingerprint else None,
-            reason=f"Malformed signed statement envelope: {exc}",
+            reason=f"Malformed signed envelope: {exc}",
         )
 
     actual_fp = compute_key_fingerprint(pub_pem)
@@ -181,7 +190,7 @@ def verify_coverage_statement_dict(
             reason="Embedded key is not Ed25519",
         )
 
-    canonical = jcs_dumps_bytes(statement)
+    canonical = jcs_dumps_bytes(payload)
     try:
         pub.verify(sig_bytes, canonical)
     except InvalidSignature:
@@ -190,7 +199,7 @@ def verify_coverage_statement_dict(
             tamper_evident_ok=False,
             fingerprint=actual_fp,
             trusted_fingerprint_matched=False if trusted_fingerprint else None,
-            reason="Ed25519 signature verification failed (statement modified or wrong key)",
+            reason="Ed25519 signature verification failed (payload modified or wrong key)",
         )
 
     trusted_match: bool | None = None
@@ -211,4 +220,23 @@ def verify_coverage_statement_dict(
         fingerprint=actual_fp,
         trusted_fingerprint_matched=trusted_match,
         reason="Verified Ed25519 signature over RFC 8785 JCS canonical JSON",
+    )
+
+
+def sign_coverage_statement(
+    payload: CoverageStatementPayload,
+    keypair: SigningKeyPair,
+) -> SignedCoverageStatement:
+    """Sign a coverage statement payload via the shared Ed25519 + RFC 8785 JCS helper."""
+    sig_block = sign_canonical_payload(payload.model_dump(mode="json"), keypair)
+    return SignedCoverageStatement(schema_version="1.0.0", statement=payload, signature=sig_block)
+
+
+def verify_coverage_statement_dict(
+    document: dict[str, Any],
+    trusted_fingerprint: str | None = None,
+) -> VerificationResult:
+    """Verify a signed coverage statement JSON document via the shared verifier."""
+    return verify_canonical_envelope(
+        document, payload_key="statement", trusted_fingerprint=trusted_fingerprint
     )

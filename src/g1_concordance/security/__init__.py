@@ -14,7 +14,9 @@ from g1_concordance.security.signing import (
     generate_keypair,
     load_or_create_project_keypair,
     rotate_project_keypair,
+    sign_canonical_payload,
     sign_coverage_statement,
+    verify_canonical_envelope,
     verify_coverage_statement_dict,
 )
 
@@ -31,6 +33,8 @@ __all__ = [
     "jcs_dumps_bytes",
     "load_or_create_project_keypair",
     "rotate_project_keypair",
+    "sign_canonical_payload",
     "sign_coverage_statement",
+    "verify_canonical_envelope",
     "verify_coverage_statement_dict",
 ]

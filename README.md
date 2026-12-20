@@ -18,7 +18,7 @@ G1 Concordance scans the metadata of an enterprise's declared systems, reconcile
 > **Claims Discipline — What G1 Concordance Does NOT Do**
 > - **Does not read business records by default** (metadata catalogs only; read-only verified via catalog privileges, never trial writes).
 > - **Does not merge or cleanse data** (that is MDM, downstream of human decisions).
-> - **Does not generate an ontology** (the versioned cross-reference is the handoff an ontology build consumes).
+> - **Does not generate an ontology** (Concordance **exports an ontology build pack from decided concepts** — static files for downstream ontology teams to review and load; it never generates or auto-pushes an ontology).
 > - **Does not issue a readiness score** (concept scores are evidence-bearing match scores, not grades of the enterprise).
 > - **Does not scan undeclared systems** (declared scope only; run Concordance inside the network boundary of the estate it scans).
 > - **Tamper-evident coverage signatures**: Coverage statements are signed with a local Ed25519 keypair over RFC 8785 (JCS) canonical JSON with the public key embedded. Verification proves a statement is **tamper-evident** against that key, and **identity-authenticated** only for a verifier who already trusts the fingerprint.
@@ -31,14 +31,14 @@ G1 Concordance scans the metadata of an enterprise's declared systems, reconcile
 2. **Behavior Layer, Profiling Sketches, Sanitization & Normalization (`behavior/`, `profiling/`, `sanitization/`, `normalization/`)** — Query-history & ETL join parsing with retention windows recorded in the coverage statement; per-system opt-in in-DB MinHash profiling sketches (records never move); free-text-only PII/credential redaction (never mutates structural identifiers); stable DataHub/OpenMetadata-aligned URNs, two-tier Entity/Attribute model, and boilerplate exclusion.
 3. **Matching, Cohesion Clustering, Conflicts & Retraining (`matching/`, `decisions/`)** — Vectorized blocking, deterministic pairwise scoring (name, type, key, context, join graph, embeddings, value overlap), **cohesion-enforced clustering** (strictly no naive connected components), mechanical conflicts, blast-radius ranking, attributed Decision Records, per-owner Decision Packets with `DECISION_COLLISION` handling, and explicit logged per-estate scorer retraining.
 4. **Pluggable 5-Job AI Layer (`ai/`)** — All 5 jobs wired (abbreviation expansion, embeddings, stored-procedure reading, definition drafting, conflict-question drafting) behind `AIProviderAdapter` with Google Gemini reference adapter on deduplicated vocabulary, deterministic byte-for-byte **No-AI mode**, provider-terms warning, local AI audit log, result caching, and per-scan cost caps.
-5. **Versioned Outputs, Security, Portability & Console GUI (`outputs/`, `security/`, `activity/`, `console/`, `project_bundle.py`, `cli.py`, `sdk.py`)** — HTML + pure-Python ReportLab PDF dossier (with Named Orphan Report), versioned (`1.0.0`) JSON/CSV cross-reference & decision queue, RFC 8785 JCS + Ed25519 signed coverage statement (+ PDF), AES-256-GCM encrypted local secrets store, Activity Log, portable project export/import (never credentials), estate-wide search, incremental rescan, Python SDK, CLI, and authenticated localhost Setup & Review Console GUI.
+5. **Versioned Outputs, Ontology Build Pack, Security, Portability & Console GUI (`outputs/`, `security/`, `activity/`, `console/`, `project_bundle.py`, `cli.py`, `sdk.py`)** — HTML + pure-Python ReportLab PDF dossier (with Named Orphan Report), versioned (`1.0.0`) JSON/CSV cross-reference & decision queue, RFC 8785 JCS + Ed25519 signed coverage statement (+ PDF), **decided-only signed Ontology Build Pack** (canonical Foundry-reference field shape plus static renderings rendered in the vocabulary of Microsoft Fabric IQ and Databricks Unity Catalog / Genie), AES-256-GCM encrypted local secrets store, Activity Log, portable project export/import (never credentials), estate-wide search, incremental rescan, Python SDK, CLI, and authenticated localhost Setup & Review Console GUI.
 
 ---
 
 ## Repository Layout
 
 - `src/g1_concordance/` — Single Python codebase (engine, SDK, CLI, local Setup Console GUI, Postgres & synthetic dialect packs, Gemini adapter, pure-Python ReportLab PDF renderer, bundled sample estate)
-- `schemas/` — Versioned Draft 2020-12 JSON Schemas (`estate_config.v1.json`, `cross_reference.v1.json`, `decision_queue.v1.json`, `coverage_statement.v1.json`) + `schemas/CHANGELOG.md`
+- `schemas/` — Versioned Draft 2020-12 JSON Schemas (`estate_config.v1.json`, `cross_reference.v1.json`, `decision_queue.v1.json`, `coverage_statement.v1.json`, `ontology_build_pack_manifest.v1.json`) + `schemas/CHANGELOG.md`
 - `tests/` — Unit tests (`tests/unit/`), live containerized PostgreSQL integration tests (`tests/integration/`), and Ground-Truth Precision/Recall + No-AI Determinism harness (`tests/ground_truth/`)
 - `benchmarks/` — 50,000-table / 2,000,000-column No-AI scale acceptance benchmark (`scale_benchmark.py`)
 - `examples/` — Placeholder estate config (`estate.example.yaml`), bulk CSV template (`systems.example.csv`), and reproducible end-to-end demo (`run_demo.py`)
@@ -65,6 +65,10 @@ g1-concordance --check-mode
 g1-concordance init --project demo --sample-estate --actor "Alex Rivera"
 g1-concordance scan --project demo --no-ai --output-dir ./demo_out
 g1-concordance verify-statement ./demo_out/coverage_statement.json
+
+# Export & verify a decided-only Ontology Build Pack from a completed run
+g1-concordance export-build-pack --project demo --output ./demo_build_pack.zip --actor "Alex Rivera" --zip
+g1-concordance verify-build-pack ./demo_build_pack.zip
 
 # Launch the authenticated localhost Setup Console GUI (http://127.0.0.1:8765)
 g1-concordance console

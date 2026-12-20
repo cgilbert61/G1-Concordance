@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [0.1.0] - 2026-12-19
 
+### Added — Ontology Build Pack
+- Shared Ed25519 + RFC 8785 (JCS) canonical signing and verification path (`sign_canonical_payload`, `verify_canonical_envelope`) used by both Coverage Statements and Ontology Build Pack manifests.
+- Decided-only Ontology Build Pack export (`Project.export_build_pack`, `g1-concordance export-build-pack`, Console `POST /api/projects/{id}/runs/{run_id}/build-pack` and **Export Build Pack** button): exports `objects.json`, `properties.json`, `links.json`, `candidates.json`, `decisions.json`, offline Light Mode `mapping_workbook.csv` / `mapping_workbook.html`, and Ed25519 + JCS signed `manifest.json` strictly from stored DuckDB run data (zero rescanning, zero extractor calls).
+- Pluggable `BuildPackRenderer` interface with two bundled static renderings: `renderings/microsoft-fabric-iq/` (rendered in the vocabulary of Microsoft Fabric IQ) and `renderings/databricks/` (rendered in the vocabulary of Databricks Unity Catalog and Genie metrics).
+- Standalone `verify_build_pack` / `g1-concordance verify-build-pack` verifying the manifest signature and every canonical and rendering file SHA-256 hash, plus Draft 2020-12 schema `schemas/ontology_build_pack_manifest.v1.json`.
+
 ### Added — Phase 1 (Core Reconciliation Engine, Setup Console & Verification)
 - Project-scoped embedded DuckDB `GraphStore` with transactional versioned schema migrations (`v0001`, `v0002`) and DataHub/OpenMetadata-aligned URN model.
 - Declared-config discovery (`YAML`/`JSON`, dbt `profiles.yml`, connection strings, CSV bulk import) with explicit `environment` and `logical_system` copy detection.
