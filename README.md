@@ -25,7 +25,7 @@ G1 Concordance scans the metadata of an enterprise's declared systems, reconcile
 
 ---
 
-## Core Architecture (Phases 1–4 Complete)
+## Core Architecture
 
 1. **Discovery, Dialects, SaaS & Catalog Ingest (`src/g1_concordance/discovery/`, `extraction/`)** — Declared-config, cloud control-plane (AWS/GCP/Azure), and declared-CIDR port fingerprinting; streaming catalog packs for PostgreSQL, MySQL, SQL Server, Oracle, Snowflake, BigQuery, and Databricks with catalog-only read-only enforcement (zero trial writes); SaaS describe connectors (Salesforce, ServiceNow, SAP SQL+RFC, Workday, NetSuite); existing-catalog ingest (Purview, Collibra); and thin DataHub / OpenMetadata adapters.
 2. **Behavior Layer, Profiling Sketches, Sanitization & Normalization (`behavior/`, `profiling/`, `sanitization/`, `normalization/`)** — Query-history & ETL join parsing with retention windows recorded in the coverage statement; per-system opt-in in-DB MinHash profiling sketches wired for PostgreSQL and synthetic catalogs (records never move); free-text-only PII/credential redaction across datasets, fields, constraints, and code sets (never mutates structural identifiers); stable DataHub/OpenMetadata-aligned URNs, two-tier Entity/Attribute model, and configurable boilerplate pattern classes.
@@ -86,13 +86,13 @@ docker compose --profile demo up --build
 
 ---
 
-## Local Setup & Review Console GUI (Phases 1–4)
+## Local Setup & Review Console GUI
 
 The local Console runs on `127.0.0.1:8765` (offline-capable, Light Mode, zero external CDN requests, protected by a local access token/password set on first run):
-- **Estate Home View**: At-a-glance systems scanned, concepts found, conflicts open vs. decided, coverage %, and one-click **Load Sample Estate**.
-- **Guided Setup Wizard**: Declare scope & environment → add systems individually or **bulk-import from CSV/YAML** with live connection & catalog-only read-only checks → optionally configure Google Gemini (with explicit **Provider-Terms Warning**, model dropdown, write-only API key, and per-scan cost cap) → launch scan.
+- **Estate Home View**: At-a-glance systems scanned, concepts found, conflicts open vs. decided, single-occurrence watchlist count, coverage %, and one-click **Load Sample Estate**.
+- **Guided Setup Wizard**: Declare scope & environment → add systems individually or **bulk-import from CSV/YAML** with live connection & catalog-only read-only checks → optionally configure Google Gemini (with explicit **Provider-Terms Warning** & acknowledgement checkbox, model dropdown, write-only API key, pre-run cost estimate, and hard per-scan cost cap) → launch scan.
 - **Run Control & Coverage-First Gate**: Live staged progress (SSE), cancel / rerun controls, run history, **Signed Coverage Statement presented before results**, standalone artifact downloads (including Single-Occurrence Watchlist), and one-click **Export Build Pack (.zip)**.
-- **Review Console (Phase 4)**: Concepts list + interactive offline **SVG Concept Graph**, blast-radius Conflict Triage with side-by-side definitions, named-decider **Decision Records** (anonymous rejected), **Bulk Decisions**, per-owner **Decision Packets** with `DECISION_COLLISION` handling, **Estate-Wide Search**, **Portable Project Bundle** export/import (never credentials), and explicit logged **Per-Estate Scorer Retraining**.
+- **Review Console**: Concepts list + interactive offline **SVG Concept Graph**, blast-radius Conflict Triage with side-by-side definitions, named-decider **Decision Records** (anonymous rejected), **Bulk Decisions**, per-owner **Decision Packets** with `DECISION_COLLISION` handling, **Estate-Wide Search**, **Portable Project Bundle** export/import (never credentials), and explicit logged **Per-Estate Scorer Retraining**.
 - **Governance & Security**: Append-only Activity Log, AI Audit Log, and local **dual-signing (Ed25519 + ML-DSA-65)** key fingerprints & rotation.
 
 ---
